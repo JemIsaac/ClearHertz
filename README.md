@@ -3,7 +3,7 @@
 **A free, open source piano tuner for your Mac.** No account, no subscription.
 
 ## Start
-Download `index.html`, open it in Chrome and allow the microphone.
+Download `prototype/index.html`, open it in Chrome and allow the microphone.
 
 ## Features
 - Automatic key detection and key lock

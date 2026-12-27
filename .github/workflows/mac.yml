@@ -1,0 +1,20 @@
+name: Mac
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          set -o pipefail
+          swift test 2>&1 | tee test.log
+      - name: Show failures
+        if: failure()
+        run: |
+          # One annotation, so the reasons are visible without opening the log.
+          text=$(grep -E 'error:|warning: unre|Executed' test.log | sort -u | head -40 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          echo "::error title=Test failures::$text"
