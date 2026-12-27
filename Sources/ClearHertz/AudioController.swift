@@ -8,6 +8,8 @@ struct AudioChoices: Codable, Equatable {
     var channel = 0
     var outputID: String?
     var volume: Float = 0.5
+    /// Cents to add to each input's readings, by device. Optional, so choices saved by older versions still load.
+    var calibration: [String: Double]?
 }
 
 /// The app's one connection to sound devices. Only one window listens at a time.
@@ -36,6 +38,8 @@ final class AudioController {
     private(set) var isTooLoud = false
     private(set) var notice: String?
     var problem: Problem?
+    private(set) var calibrating: Calibration?
+    @ObservationIgnored private var calibratingSince: TimeInterval?
 
     private var listenerID: ObjectIdentifier?
     @ObservationIgnored private weak var listener: TunerSession?
@@ -96,6 +100,7 @@ final class AudioController {
         stopWatchingJack = {}
         isMonitoring = false
         isConfirmingMonitoring = false
+        calibrating = nil
         level = 0
         isTooLoud = false
         listener?.stopped()
@@ -145,15 +150,47 @@ final class AudioController {
         // Skip this block if the last one is still being worked on.
         guard let block, !isAnalysing else { return }
         isAnalysing = true
-        let (analyzer, curve, locked) = (analyzer, session.curve, session.isLocked ? session.key : nil)
+        let (analyzer, question) = (analyzer, session.question)
+        // A clock that runs fast makes everything sound flat, so correcting the rate corrects every note.
+        let rate = calibrating == nil ? sampleRate * pow(2, calibrationCents / 1200) : sampleRate
         Task {
             let (spectrum, reading) = await Task.detached(priority: .userInitiated) {
-                let spectrum = analyzer.spectrum(block, sampleRate: sampleRate)
-                return (spectrum, Tuner.read(spectrum, curve: curve, lockedKey: locked))
+                let spectrum = analyzer.spectrum(block, sampleRate: rate)
+                return (spectrum, question.read(spectrum))
             }.value
             isAnalysing = false
-            if run == self.run { session.apply(reading, spectrum, at: now) }
+            guard run == self.run else { return }
+            if calibrating != nil { return calibrate(spectrum, at: now) }
+            session.apply(reading, spectrum, at: now)
         }
+    }
+
+    // MARK: Calibration
+
+    /// For the input in use.
+    var calibrationCents: Double {
+        get { input.flatMap { choices.calibration?[$0.id] } ?? 0 }
+        set {
+            guard let input else { return }
+            let cents = min(max(newValue, Calibration.range.lowerBound), Calibration.range.upperBound)
+            choices.calibration = (choices.calibration ?? [:]).merging([input.id: cents]) { $1 }
+        }
+    }
+
+    func startCalibrating(reference: Double) {
+        guard isActive else { return }
+        calibrating = Calibration(reference: reference)
+        calibratingSince = nil
+    }
+
+    func closeCalibration() { calibrating = nil }
+
+    private func calibrate(_ spectrum: Spectrum, at time: TimeInterval) {
+        guard case .listening = calibrating?.state else { return }
+        let start = calibratingSince ?? time
+        calibratingSince = start
+        calibrating?.add(spectrum, elapsed: time - start)
+        if case .done(let cents) = calibrating?.state { calibrationCents = cents }
     }
 
     // MARK: Devices

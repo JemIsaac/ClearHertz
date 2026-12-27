@@ -21,9 +21,12 @@ No account, no subscription, and it works offline.
 
 - **Finds the note for you**, or stays on one key when you lock it.
 - **Shows pitch three ways:** a strobe, a needle and a cents readout.
-- **Measures your piano's strings** and works out how far to stretch the octaves to suit them.
-- **Three tuning styles:** Balanced, Clean octaves and Pure twelfths.
-- **Four temperaments:** Equal, Werckmeister III, Kirnberger III and Vallotti.
+- **Scans your piano** key by key, whether it has 88 keys, 85 or another number, and works out how far to stretch the octaves to suit it.
+- **Pitch raise** with overpull, for pianos that are far out of tune.
+- **Five tuning styles**, or your own mix of intervals.
+- **20 temperaments**, or your own.
+- **Graphs** of the curve, intervals, spectrum and overtones.
+- **Tuning history** and details for each piano and its owner.
 - **Any A4 from 400 to 480 Hz.**
 - **Works with your gear:** choose any microphone or audio interface and its channel, and listen live through headphones.
 - **Saves each piano** as its own file.
@@ -47,12 +50,8 @@ The app goes online for one thing only: when it opens, it asks GitHub whether th
 
 ## What's next
 
-1. Pitch raise, for pianos that are far out of tune
-2. A smarter stretch curve and custom styles
-3. Spectrum and interval graphs
-4. More temperaments, and your own
-5. Tuning history and customer records
-6. An iPhone app
+1. Checks on real pianos against a trusted reference
+2. An iPhone app
 
 ## Build it yourself
 

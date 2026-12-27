@@ -59,6 +59,11 @@ final class AudioTests: XCTestCase {
         XCTAssertEqual(Set(json?.keys.map { $0 } ?? []), ["inputID", "channel", "outputID", "volume"])
     }
 
+    func testChoicesFromTheFirstBetaStillLoad() throws {
+        let old = Data(#"{"inputID":"usb","channel":1,"volume":0.5}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(AudioChoices.self, from: old), AudioChoices(inputID: "usb", channel: 1))
+    }
+
     func testChoicesAreRemembered() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "ClearHertzTests"))
         defaults.removePersistentDomain(forName: "ClearHertzTests")

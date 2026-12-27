@@ -1,7 +1,9 @@
 name: Mac
 on:
   push:
-    branches: ["**"]
+    branches: ["**"]  # releases run the tests themselves
+    paths-ignore: ["**.md", "docs/**", "prototype/**"]
+# Only the newest change is worth a Mac.
 concurrency:
   group: mac
   cancel-in-progress: true
@@ -11,10 +13,16 @@ jobs:
   check:
     runs-on: macos-15
     timeout-minutes: 30
+    env:
+      SNAPSHOT_DIR: ${{ github.workspace }}/build
     steps:
       - uses: actions/checkout@v5
-      - run: scripts/build-app.sh
+      - run: mkdir build
+      - run: swift test -c release -Xswiftc -enable-testing
+      - if: always()
+        run: scripts/build-app.sh 0.0.1-beta.1  # old, so the update banner shows in the screenshots
       - name: Try each way of choosing the folder
+        if: always()
         run: |
           for m in 1 2 3; do
             open --stderr "$PWD/build/log$m.txt" "$PWD/build/ClearHertz.app" --args -folderMethod $m
@@ -25,9 +33,9 @@ jobs:
             osascript -e 'tell application "System Events" to keystroke "s" using command down' || true
             sleep 4
             screencapture -x build/save$m.png || true
+            pgrep -x ClearHertz || echo "PROBE not running"
             pkill -9 -x ClearHertz || true
             echo "== $m"; grep PROBE build/log$m.txt || true
-            defaults read io.github.jemisaac.clearhertz || true
             defaults delete io.github.jemisaac.clearhertz || true
             sleep 1
           done

@@ -45,6 +45,22 @@ public struct Spectrum: Sendable {
     }
 }
 
+extension Spectrum {
+    /// The shape of the spectrum for drawing: the loudest level in each of `points` equal steps between two frequencies.
+    /// Steps are equal in pitch, as on a piano.
+    public func outline(from low: Double, to high: Double, points: Int) -> [Peak] {
+        let step = pow(high / low, 1 / Double(points))
+        return (0..<points).compactMap { point in
+            let start = low * pow(step, Double(point))
+            let first = Int(start / binWidth)
+            guard first < levels.count else { return nil }
+            let last = min(max(first, Int(start * step / binWidth)), levels.count - 1)
+            let loudest = levels[first...last].max()!
+            return Peak(frequency: start * step.squareRoot(), level: max(-100, Double(loudest)))
+        }
+    }
+}
+
 public final class SpectrumAnalyzer: @unchecked Sendable {  // only holds constants
     public static let blockSize = 32_768
     /// Four times the block: the extra points cut the worst bass error from 0.23 to about 0.02 cents.

@@ -20,7 +20,7 @@ enum PianoFolder {
 
     static func use() {
         let method = UserDefaults.standard.integer(forKey: "folderMethod")
-        NSLog("PROBE method %d controller %@", method, NSStringFromClass(type(of: NSDocumentController.shared)))
+        NSLog("PROBE method %d", method)
         if method == 1 {
             NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
                 MainActor.assumeIsolated {

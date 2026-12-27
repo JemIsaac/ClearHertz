@@ -1,7 +1,9 @@
 import SwiftUI
+import TuningEngine
 
 struct AudioPanel: View {
     @Bindable var audio = AudioController.shared
+    @State private var reference = 440.0
 
     var body: some View {
         Form {
@@ -25,6 +27,7 @@ struct AudioPanel: View {
                         .foregroundStyle(.orange)
                 }
             }
+            calibration
             Section {
                 Toggle("Hear the microphone live", isOn: Binding { audio.isMonitoring } set: { _ in audio.toggleMonitoring() })
                     .disabled(!audio.canMonitor)
@@ -56,6 +59,7 @@ struct AudioPanel: View {
         .onDisappear {
             audio.panelsShown -= 1
             audio.isConfirmingMonitoring = false  // closing the panel means no
+            audio.closeCalibration()
         }
         .task {
             // Shows devices as they are plugged in.
@@ -63,6 +67,46 @@ struct AudioPanel: View {
                 audio.refreshDevices()
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+    }
+
+    private var calibration: some View {
+        Section {
+            LabeledContent("Correction") {
+                HStack {
+                    Stepper(value: $audio.calibrationCents, in: Calibration.range, step: 0.1) {
+                        Text("\(audio.calibrationCents, format: .number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false))) cents")
+                            .monospacedDigit()
+                    }
+                    Button("Reset") { audio.calibrationCents = 0 }
+                }
+            }
+            .disabled(audio.input == nil)
+            LabeledContent("Reference tone") {
+                HStack {
+                    TextField("Hertz", value: $reference, format: .number.grouping(.never))
+                        .labelsHidden()
+                        .frame(width: 70)
+                    Text("Hz").foregroundStyle(.secondary)
+                    Button("Calibrate") { audio.startCalibrating(reference: reference) }
+                        .disabled(!audio.isActive || !(100...5000).contains(reference))
+                }
+            }
+            switch audio.calibrating?.state {
+            case .listening:
+                LabeledContent("Sound the reference tone and keep it steady.") { ProgressView().controlSize(.small) }
+            case .done(let cents):
+                LabeledContent("Done. This input reads \(describe(-cents)).") { Button("OK") { audio.closeCalibration() } }
+            case .failed:
+                LabeledContent("No steady tone was heard near \(Int(reference)) Hz.") { Button("OK") { audio.closeCalibration() } }
+            case nil:
+                EmptyView()
+            }
+        } header: {
+            Text("Calibration")
+        } footer: {
+            Text("Only needed if you have a tone you trust, such as a good tuning fork. Most inputs are accurate already.")
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
 

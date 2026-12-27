@@ -13,7 +13,7 @@ struct ClearHertzApp: App {
         DocumentGroup(newDocument: PianoDocument()) { file in
             DocumentView(document: file.$document)
         }
-        .defaultSize(width: 760, height: 680)
+        .defaultSize(width: 860, height: 800)
         .commands {
             CommandGroup(after: .appInfo) { UpdateCommands() }
             CommandGroup(after: .newItem) { ImportButton() }
@@ -79,6 +79,8 @@ private struct TunerCommands: View {
             Button("Next Key") { session?.step(1) }
                 .keyboardShortcut("]")
             Divider()
+            Button("Scan Piano…") { session?.isShowingScan = true }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
             Button("Measure String Stiffness") { session?.measure() }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
                 .disabled(!isListening)

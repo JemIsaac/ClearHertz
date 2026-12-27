@@ -12,6 +12,8 @@ func tuningStatus(cents: Double?, isListening: Bool = true) -> String {
 
 struct TunerView: View {
     @Bindable var session: TunerSession
+    /// Which graph shows first.
+    var pane = Pane.curve
     @Bindable var audio = AudioController.shared
 
     var body: some View {
@@ -19,16 +21,18 @@ struct TunerView: View {
             UpdateBanner()
             SettingsRow(session: session)
             Notices(audio: audio)
+            RaiseBar(session: session)
             NoteView(session: session, isListening: isListening)
             StrobeView(cents: session.reading?.cents)
                 .frame(height: 84)
             KeyControls(session: session, isListening: isListening)
-            CurveView(session: session)
-                .frame(minHeight: 180)
+            GraphsView(session: session, pane: pane)
+                .frame(minHeight: 240)
         }
         .padding(20)
-        .frame(minWidth: 620, minHeight: 560)
+        .frame(minWidth: 760, minHeight: 660)
         .toolbar { SoundToolbar(session: session, audio: audio) }
+        .sheet(isPresented: $session.isShowingScan) { ScanView(session: session, audio: audio) }
         .confirmationDialog("Play the microphone through \(audio.output?.name ?? "this output")?", isPresented: confirming) {
             Button("Turn On Monitoring") { audio.startMonitoring() }
             Button("Cancel", role: .cancel) {}
@@ -103,7 +107,7 @@ private struct NoteView: View {
                 Text(tuningStatus(cents: cents, isListening: isListening)).font(.title2.weight(.medium)).monospacedDigit()
             }
             HStack(spacing: 6) {
-                Text("Target \(session.curve.partial(session.key, 1), format: .number.precision(.fractionLength(2))) Hz")
+                Text("Target \(session.target.partial(session.key, 1), format: .number.precision(.fractionLength(2))) Hz")
                     .monospacedDigit()
                 if session.isLocked { Label("Locked", systemImage: "lock.fill") }
             }
@@ -155,6 +159,7 @@ private struct SoundToolbar: ToolbarContent {
     let session: TunerSession
     let audio: AudioController
     @State private var showsAudio = false
+    @State private var showsDetails = false
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .navigation) {
@@ -168,6 +173,15 @@ private struct SoundToolbar: ToolbarContent {
                 .labelStyle(.titleAndIcon)
                 .help("Choose the microphone and headphones")
                 .popover(isPresented: $showsAudio) { AudioPanel() }
+        }
+        ToolbarItemGroup(placement: .primaryAction) {
+            Button("Scan Piano", systemImage: "pianokeys") { session.isShowingScan = true }
+                .labelStyle(.titleAndIcon)
+                .help("Measure the whole piano, key by key (⇧⌘K)")
+            Button("Piano Details", systemImage: "info.circle") { showsDetails = true }
+                .labelStyle(.titleAndIcon)
+                .help("The piano, its owner and its number of keys")
+                .sheet(isPresented: $showsDetails) { DetailsView(session: session) }
         }
     }
 }
@@ -219,9 +233,10 @@ private struct A4Field: View {
 
 private struct SettingsRow: View {
     @Bindable var session: TunerSession
+    private let library = Library.shared
 
     var body: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 10) {
             LabeledContent("A4") {
                 HStack(spacing: 4) {
                     A4Field(a4: $session.piano.a4)
@@ -229,33 +244,48 @@ private struct SettingsRow: View {
                 }
             }
             Picker("Style", selection: $session.piano.style) {
-                ForEach(TuningStyle.allCases, id: \.self) { Text($0.title) }
+                Choices(presets: TuningStyle.presets, saved: library.styles, current: session.piano.style, title: \.name)
             }
+            EditButton(what: "style") { StyleEditor(session: session) }
             Picker("Temperament", selection: $session.piano.temperament) {
-                ForEach(Temperament.allCases, id: \.self) { Text($0.title) }
+                Choices(presets: Temperament.presets, saved: library.temperaments, current: session.piano.temperament, title: \.name)
             }
+            EditButton(what: "temperament") { TemperamentEditor(session: session) }
         }
         .fixedSize()
     }
 }
 
-extension TuningStyle {
-    var title: String {
-        switch self {
-        case .balanced: "Balanced"
-        case .cleanOctaves: "Clean octaves"
-        case .pureTwelfths: "Pure twelfths"
+/// The built-in ones, the person's own, and the piano's own if it is neither.
+private struct Choices<Item: Hashable>: View {
+    let presets: [Item]
+    let saved: [Item]
+    let current: Item
+    let title: KeyPath<Item, String>
+
+    var body: some View {
+        ForEach(presets, id: \.self) { Text($0[keyPath: title]) }
+        let own = saved.filter { !presets.contains($0) }
+        if !own.isEmpty {
+            Divider()
+            ForEach(own, id: \.self) { Text($0[keyPath: title]) }
+        }
+        if !presets.contains(current), !own.contains(current) {
+            Divider()
+            Text(current[keyPath: title]).tag(current)
         }
     }
 }
 
-extension Temperament {
-    var title: String {
-        switch self {
-        case .equal: "Equal"
-        case .werckmeister3: "Werckmeister III"
-        case .kirnberger3: "Kirnberger III"
-        case .vallotti: "Vallotti"
-        }
+private struct EditButton<Editor: View>: View {
+    let what: String
+    @ViewBuilder let editor: () -> Editor
+    @State private var isShown = false
+
+    var body: some View {
+        Button("Customise \(what)", systemImage: "slider.horizontal.3") { isShown.toggle() }
+            .labelStyle(.iconOnly)
+            .help("Customise the \(what)")
+            .popover(isPresented: $isShown) { editor() }
     }
 }
