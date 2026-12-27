@@ -1,4 +1,5 @@
 import XCTest
+import TestSupport
 @testable import TuningEngine
 
 final class StiffnessMeasurementTests: XCTestCase {

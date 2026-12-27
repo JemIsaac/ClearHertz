@@ -6,6 +6,9 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "TuningEngine"),
-        .testTarget(name: "TuningEngineTests", dependencies: ["TuningEngine"]),
+        .executableTarget(name: "ClearHertz", dependencies: ["TuningEngine"]),
+        .target(name: "TestSupport", dependencies: ["TuningEngine"], path: "Tests/TestSupport"),
+        .testTarget(name: "TuningEngineTests", dependencies: ["TuningEngine", "TestSupport"]),
+        .testTarget(name: "ClearHertzTests", dependencies: ["ClearHertz", "TuningEngine", "TestSupport"]),
     ]
 )

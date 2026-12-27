@@ -1,0 +1,100 @@
+import TestSupport
+import TuningEngine
+import XCTest
+@testable import ClearHertz
+
+@MainActor
+final class AppTests: XCTestCase {
+    private let session = TunerSession(piano: Piano())
+    private var time = 0.0
+
+    private func play(_ key: Int, cents: Double = 0) {
+        time += 0.1
+        session.receive(analyzer.spectrum(simulatedNote(key: key, cents: cents), sampleRate: 48_000), at: time)
+    }
+
+    private func silence(_ seconds: Double = 0.1) {
+        time += seconds
+        session.receive(analyzer.spectrum([], sampleRate: 48_000), at: time)
+    }
+
+    func testStepStopsAtEnds() {
+        session.select(87)
+        session.step(1)
+        XCTAssertEqual(session.key, 87)
+        XCTAssertTrue(session.isLocked)
+        session.select(0)
+        session.step(-1)
+        XCTAssertEqual(session.key, 0)
+        session.select(500)
+        XCTAssertEqual(session.key, 87)
+    }
+
+    func testUnlockedFollowsNotes() {
+        play(48)
+        XCTAssertEqual(session.key, 48)
+        play(52, cents: 10)
+        XCTAssertEqual(session.key, 52)
+        XCTAssertEqual(session.reading?.cents ?? 99, 10, accuracy: 0.1)
+    }
+
+    func testLockedStays() {
+        session.select(48)
+        play(52)
+        XCTAssertEqual(session.key, 48)
+    }
+
+    func testLateReadingForAnotherKeyIsIgnored() {
+        session.select(48)
+        session.apply(Reading(key: 52, cents: 0), analyzer.spectrum([], sampleRate: 48_000), at: 1)
+        XCTAssertNil(session.reading)
+        XCTAssertEqual(session.key, 48)
+    }
+
+    func testMeasureSavesResult() {
+        session.select(36)
+        session.measure()
+        for _ in 1...5 { play(36) }
+        guard case .done(let value) = session.measurement else { return XCTFail("\(String(describing: session.measurement))") }
+        XCTAssertEqual(session.piano.stiffness[36], value)
+        XCTAssertEqual(session.curve.stiffness(36), value, accuracy: 1e-12)
+    }
+
+    func testMeasureTimeoutMessage() {
+        session.select(36)
+        session.measure()
+        silence()
+        silence(15)
+        XCTAssertEqual(session.measurement, .timedOut)
+        XCTAssertTrue(session.message?.contains("louder") == true)
+        XCTAssertTrue(session.piano.stiffness.isEmpty)
+    }
+
+    func testMovingAwayCancelsMeasuring() {
+        session.select(36)
+        session.measure()
+        session.step(1)
+        for _ in 1...5 { play(37) }
+        XCTAssertNil(session.measurement)
+        XCTAssertTrue(session.piano.stiffness.isEmpty)
+    }
+
+    func testSilenceClearsReading() {
+        play(48)
+        silence()
+        XCTAssertNil(session.reading)
+        XCTAssertEqual(session.key, 48)
+    }
+
+    func testChangingA4MovesTheCurve() {
+        session.piano.a4 = 442
+        XCTAssertEqual(session.curve.partial(48, 1), 442, accuracy: 1e-9)
+    }
+
+    func testStatusWords() {
+        XCTAssertEqual(tuningStatus(cents: 0.4), "In tune")
+        XCTAssertEqual(tuningStatus(cents: 12.34), "12.3 cents sharp")
+        XCTAssertEqual(tuningStatus(cents: -3), "3.0 cents flat")
+        XCTAssertEqual(tuningStatus(cents: nil), "Listening…")
+    }
+}

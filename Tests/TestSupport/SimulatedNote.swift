@@ -1,10 +1,10 @@
 import Foundation
-@testable import TuningEngine
+import TuningEngine
 
 /// SplitMix64: fixed seeds make every run identical.
-struct SeededRandom: RandomNumberGenerator {
-    var state: UInt64
-    mutating func next() -> UInt64 {
+public struct SeededRandom: RandomNumberGenerator {
+    public var state: UInt64
+    public mutating func next() -> UInt64 {
         state &+= 0x9E37_79B9_7F4A_7C15
         var z = state
         z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
@@ -13,11 +13,11 @@ struct SeededRandom: RandomNumberGenerator {
     }
 }
 
-let normalCurve = TuningCurve(Piano())
-let analyzer = SpectrumAnalyzer()
+public let normalCurve = TuningCurve(Piano())
+public let analyzer = SpectrumAnalyzer()
 
 /// Zero cents puts the first partial on the default curve's target.
-func simulatedNote(key: Int, cents: Double = 0, stiffness: Double? = nil, sampleRate: Double = 48_000,
+public func simulatedNote(key: Int, cents: Double = 0, stiffness: Double? = nil, sampleRate: Double = 48_000,
                    count: Int = SpectrumAnalyzer.blockSize, noise: Double = 0.003, seed: UInt64 = 1) -> [Float] {
     let b = stiffness ?? normalCurve.stiffness(key)
     let base = normalCurve.partial(key, 1) / (1 + b).squareRoot() * pow(2, cents / 1200)
@@ -38,11 +38,11 @@ func simulatedNote(key: Int, cents: Double = 0, stiffness: Double? = nil, sample
     return sound.map { Float($0 * scale + noise * Double.random(in: -1...1, using: &random)) }
 }
 
-func noiseBlock(_ level: Double = 0.003, seed: UInt64) -> [Float] {
+public func noiseBlock(_ level: Double = 0.003, seed: UInt64) -> [Float] {
     var random = SeededRandom(state: seed)
     return (0..<SpectrumAnalyzer.blockSize).map { _ in Float(level * Double.random(in: -1...1, using: &random)) }
 }
 
-func sine(_ frequency: Double, level: Double, sampleRate: Double = 48_000) -> [Float] {
+public func sine(_ frequency: Double, level: Double, sampleRate: Double = 48_000) -> [Float] {
     (0..<SpectrumAnalyzer.blockSize).map { Float(level * sin(2 * .pi * frequency * Double($0) / sampleRate)) }
 }

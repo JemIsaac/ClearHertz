@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>ClearHertz</string>
+	<key>CFBundleDisplayName</key><string>ClearHertz</string>
+	<key>CFBundleExecutable</key><string>ClearHertz</string>
+	<key>CFBundleIdentifier</key><string>io.github.jemisaac.ClearHertz</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleShortVersionString</key><string>0.0.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSMinimumSystemVersion</key><string>14.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>MIT License. Copyright © 2026 ClearHertz contributors.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ClearHertz listens to your piano to measure its pitch. Sound is never recorded or sent anywhere.</string>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>ClearHertz Piano</string>
+			<key>CFBundleTypeRole</key><string>Editor</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array><string>io.github.jemisaac.clearhertz.piano</string></array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>io.github.jemisaac.clearhertz.piano</string>
+			<key>UTTypeDescription</key><string>ClearHertz Piano</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string><string>public.content</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>clearhertz</string></array>
+			</dict>
+		</dict>
+	</array>
+</dict>
+</plist>

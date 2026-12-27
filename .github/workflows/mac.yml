@@ -1,15 +1,44 @@
 name: Mac
 on: push
-concurrency:
-  group: mac-${{ github.ref }}
-  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
   test:
     runs-on: macos-15
     timeout-minutes: 30
+    env:
+      SNAPSHOT_DIR: ${{ github.workspace }}/snapshots
     steps:
       - uses: actions/checkout@v5
+      - run: mkdir snapshots
       - name: Test
         run: swift test -c release -Xswiftc -enable-testing
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: snapshots
+          path: snapshots
+          if-no-files-found: ignore
+  app:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: scripts/build-app.sh
+      - name: Check the app
+        run: |
+          codesign --verify --strict --verbose build/ClearHertz.app
+          lipo build/ClearHertz.app/Contents/MacOS/ClearHertz -verify_arch x86_64 arm64
+          plutil -lint build/ClearHertz.app/Contents/Info.plist
+          echo '{"version":1,"name":"Upright","a4":440,"style":"balanced","temperament":"equal","stiffness":{"12":0.00021}}' > build/Upright.clearhertz
+          open -a "$PWD/build/ClearHertz.app" build/Upright.clearhertz
+          sleep 8
+          pgrep -x ClearHertz
+          screencapture -x build/screen.png || true
+      - run: ditto -c -k --keepParent build/ClearHertz.app build/ClearHertz.zip
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ClearHertz
+          path: |
+            build/ClearHertz.zip
+            build/screen.png
