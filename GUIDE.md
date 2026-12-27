@@ -7,6 +7,7 @@
 - [3. Tune](#3-tune)
 - [4. Save](#4-save)
 - [Microphones, interfaces and headphones](#microphones-interfaces-and-headphones)
+- [Updates](#updates)
 - [Shortcuts](#shortcuts)
 - [Problems](#problems)
 
@@ -67,6 +68,12 @@ Press **Audio** in the toolbar.
 - **Hear the microphone live:** plays the piano through your headphones, which helps you hear the wavering between strings. It does not change the reading.
 
 Use wired headphones. Loudspeakers can howl, and Bluetooth adds a delay. Start with the volume low.
+
+## Updates
+
+When a new version is out, a banner appears with a **Download** button. It opens the GitHub page: download the zip, open it, and drag ClearHertz to Applications to replace the old one. Your pianos are not affected.
+
+To check at any time, choose **ClearHertz → Check for Updates…**.
 
 ## Shortcuts
 

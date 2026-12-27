@@ -4,7 +4,7 @@
 # ClearHertz
 
 **A free, open source piano tuner for your Mac.**<br>
-No account, no subscription, no internet needed.
+No account, no subscription, and it works offline.
 
 [Download](https://github.com/JemIsaac/ClearHertz/releases) · [Tuning guide](GUIDE.md) · [Report a problem](https://github.com/JemIsaac/ClearHertz/issues)
 
@@ -41,7 +41,9 @@ Then follow the **[tuning guide](GUIDE.md)**.
 
 ## Privacy
 
-Sound is analysed on your Mac. It is never recorded, saved or sent anywhere, and the app makes no network connections.
+Sound is analysed on your Mac. It is never recorded, saved or sent anywhere.
+
+The app goes online for one thing only: when it opens, it asks GitHub whether there is a newer version. It sends nothing about you or your pianos. To turn this off, untick **ClearHertz → Check for Updates Automatically**.
 
 ## What's next
 

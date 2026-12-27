@@ -16,6 +16,7 @@ struct TunerView: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            UpdateBanner()
             SettingsRow(session: session)
             Notices(audio: audio)
             NoteView(session: session, isListening: isListening)
@@ -45,6 +46,24 @@ struct TunerView: View {
         } set: { isShown in
             // Opening a panel hides this too, and must not count as an answer.
             if !isShown, audio.panelsShown == 0 { audio.isConfirmingMonitoring = false }
+        }
+    }
+}
+
+private struct UpdateBanner: View {
+    private let updates = Updates.shared
+
+    var body: some View {
+        if let version = updates.available {
+            HStack {
+                Label("ClearHertz \(version) is available.", systemImage: "arrow.down.circle.fill")
+                Button("Download") { updates.download() }
+                    .buttonStyle(.borderedProminent)
+                Button("Not Now") { updates.dismiss() }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 10))
         }
     }
 }

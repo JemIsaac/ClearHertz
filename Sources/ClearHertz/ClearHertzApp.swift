@@ -4,7 +4,10 @@ import UniformTypeIdentifiers
 
 @main
 struct ClearHertzApp: App {
-    init() { PianoFolder.use() }
+    init() {
+        PianoFolder.use()
+        Task { await Updates.shared.checkAtLaunch() }
+    }
 
     var body: some Scene {
         DocumentGroup(newDocument: PianoDocument()) { file in
@@ -12,6 +15,7 @@ struct ClearHertzApp: App {
         }
         .defaultSize(width: 760, height: 680)
         .commands {
+            CommandGroup(after: .appInfo) { UpdateCommands() }
             CommandGroup(after: .newItem) { ImportButton() }
             CommandMenu("Tuner") { TunerCommands() }
             CommandGroup(replacing: .help) {
@@ -42,6 +46,15 @@ private struct DocumentView: View {
             .onChange(of: document.piano) { _, piano in
                 if session.piano != piano { session.piano = piano }
             }
+    }
+}
+
+private struct UpdateCommands: View {
+    @AppStorage(Updates.automaticKey) private var isAutomatic = true
+
+    var body: some View {
+        Button("Check for Updates…") { Task { await Updates.shared.checkNow() } }
+        Toggle("Check for Updates Automatically", isOn: $isAutomatic)
     }
 }
 
