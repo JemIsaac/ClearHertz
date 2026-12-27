@@ -102,13 +102,13 @@ private struct IntervalsView: View {
             session.piano.keys.compactMap { key in value(interval, key).map { Point(interval: interval, key: key, value: $0) } }
         }
         return Chart {
-            RuleMark(y: .value("Pure", 0)).foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1))
+            RuleMark(y: .value("Pure", 0)).foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1))
             ForEach(points) { point in
                 LineMark(x: .value("Lower key", point.key), y: .value("Error", point.value))
                     .foregroundStyle(by: .value("Interval", point.interval.title))
                     .lineStyle(StrokeStyle(lineWidth: 2))
             }
-            if let hovered { RuleMark(x: .value("Key", hovered)).foregroundStyle(.tertiary) }
+            if let hovered { RuleMark(x: .value("Key", hovered)).foregroundStyle(Color.secondary.opacity(0.5)) }
         }
         .chartForegroundStyleScale(domain: family.intervals.map(\.title), range: Series.colors)
         .chartXSelection(value: Binding { hovered } set: { hovered = $0.map { min(max($0, session.piano.lowestKey), session.piano.highestKey) } })
@@ -133,7 +133,7 @@ private struct SpectrumView: View {
                     let frequency = session.target.partial(session.key, n)
                     if frequency < high {
                         RuleMark(x: .value("Overtone", frequency))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.secondary)
                             .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
                             .annotation(position: .top, spacing: 0) { Text("\(n)").font(.caption).foregroundStyle(.secondary) }
                     }
@@ -254,7 +254,7 @@ private struct HistoryView: View {
             }
             if !record.notes.isEmpty { Text(record.notes).font(.callout).foregroundStyle(.secondary) }
             Chart {
-                RuleMark(y: .value("Target", 0)).foregroundStyle(.secondary).lineStyle(StrokeStyle(lineWidth: 1))
+                RuleMark(y: .value("Target", 0)).foregroundStyle(Color.secondary).lineStyle(StrokeStyle(lineWidth: 1))
                 ForEach(record.found.keys.sorted(), id: \.self) { key in
                     PointMark(x: .value("Key", key), y: .value("Cents", record.found[key] ?? 0))
                         .foregroundStyle(by: .value("When", "Found"))

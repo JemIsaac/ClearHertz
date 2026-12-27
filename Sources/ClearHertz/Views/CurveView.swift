@@ -49,7 +49,7 @@ struct CurveView: View {
 extension View {
     /// A piano keyboard along the bottom, marked at every A.
     func keyAxis(_ keys: ClosedRange<Int>) -> some View {
-        chartXScale(domain: (keys.lowerBound - 1)...(keys.upperBound + 1))
+        chartXScale(domain: (keys.lowerBound - 3)...(keys.upperBound + 3))
             .chartXAxis {
                 AxisMarks(values: keys.filter { $0 % 12 == 0 }) { value in
                     AxisGridLine()

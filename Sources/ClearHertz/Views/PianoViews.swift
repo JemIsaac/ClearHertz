@@ -93,7 +93,9 @@ struct StyleEditor: View {
     private func stretch(_ name: String, _ value: Binding<Double>) -> some View {
         LabeledContent(name) {
             HStack {
-                Slider(value: value, in: Piano.stretchRange, step: 1).labelsHidden().accessibilityLabel(name)
+                // Rounded here because a step draws a tick for every cent.
+                Slider(value: Binding { value.wrappedValue } set: { value.wrappedValue = $0.rounded() }, in: Piano.stretchRange)
+                    .labelsHidden().accessibilityLabel(name)
                 Text("\(Int(value.wrappedValue))").monospacedDigit().frame(width: 32, alignment: .trailing)
             }
         }

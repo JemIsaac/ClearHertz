@@ -17,20 +17,20 @@ struct TunerView: View {
     @Bindable var audio = AudioController.shared
 
     var body: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             UpdateBanner()
             SettingsRow(session: session)
             Notices(audio: audio)
             RaiseBar(session: session)
             NoteView(session: session, isListening: isListening)
             StrobeView(cents: session.reading?.cents)
-                .frame(height: 84)
+                .frame(height: 76)
             KeyControls(session: session, isListening: isListening)
             GraphsView(session: session, pane: pane)
-                .frame(minHeight: 240)
+                .frame(minHeight: 230)
         }
         .padding(20)
-        .frame(minWidth: 760, minHeight: 660)
+        .frame(minWidth: 760)  // the height comes from the content, so banners never push anything off
         .toolbar { SoundToolbar(session: session, audio: audio) }
         .sheet(isPresented: $session.isShowingScan) { ScanView(session: session, audio: audio) }
         .confirmationDialog("Play the microphone through \(audio.output?.name ?? "this output")?", isPresented: confirming) {
@@ -100,7 +100,7 @@ private struct NoteView: View {
         let inTune = cents.map { abs($0) < inTuneCents } ?? false
         VStack(spacing: 2) {
             Text(noteName(session.key))
-                .font(.system(size: 104, weight: .bold, design: .rounded))
+                .font(.system(size: 84, weight: .bold, design: .rounded))
                 .foregroundStyle(inTune ? AnyShapeStyle(.green) : AnyShapeStyle(.primary))
             HStack(spacing: 6) {
                 if inTune { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
