@@ -54,6 +54,38 @@ final class TunerTests: XCTestCase {
         }
     }
 
+    /// Hum from a cable or interface: every multiple of the mains frequency, plus faint noise.
+    private func hum(_ mains: Double, level: Double, strengths: [Double]) -> [Float] {
+        var sound = noiseBlock(0.0001, seed: 1)
+        for (index, strength) in strengths.enumerated() {
+            for (i, sample) in sine(mains * Double(index + 1), level: level * strength).enumerated() { sound[i] += sample }
+        }
+        return sound
+    }
+
+    func testRealHumIsNotANote() {
+        let fading = (0..<20).map { pow(0.8, Double($0)) }
+        let odd = (1...20).map { $0 % 2 == 1 ? 1 / Double($0) : 0.1 / Double($0) }
+        let even = (1...20).map { $0 % 2 == 1 ? 0.3 : 2 / Double($0) }
+        for mains in [50.0, 60, 50.1, 60.12] {
+            for level in [0.01, 0.003, 0.001] {
+                for strengths in [fading, odd, even] {
+                    XCTAssertNil(read(hum(mains, level: level, strengths: strengths)), "\(mains) Hz at \(level)")
+                }
+            }
+        }
+    }
+
+    func testNotesAreHeardOverHum() {
+        for mains in [50.0, 60] {
+            let background = hum(mains, level: 0.003, strengths: (0..<20).map { pow(0.8, Double($0)) })
+            for key in 0..<88 {
+                let sound = zip(simulatedNote(key: key), background).map { $0 + $1 }
+                XCTAssertEqual(read(sound)?.key, key, "over \(mains) Hz")
+            }
+        }
+    }
+
     func testSampleRates() {
         for rate in [16_000.0, 44_100, 96_000] {
             for key in [12, 48, 72] {

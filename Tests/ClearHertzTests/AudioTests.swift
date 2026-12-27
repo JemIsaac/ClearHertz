@@ -81,6 +81,56 @@ final class AudioTests: XCTestCase {
         XCTAssertTrue(audio.isListening(second))
     }
 
+    func testSilentDeviceIsRestartedOnceThenStopped() {
+        var watch = SoundWatch(startedAt: 100)
+        XCTAssertEqual(watch.check(at: 104), .fine)
+        XCTAssertEqual(watch.check(at: 105), .restart)
+        watch.restarted(at: 105)
+        XCTAssertEqual(watch.check(at: 109), .fine)
+        XCTAssertEqual(watch.check(at: 110), .giveUp)
+
+        watch = SoundWatch(startedAt: 100)
+        _ = watch.check(at: 105)
+        watch.restarted(at: 105)
+        watch.heard(at: 106)
+        XCTAssertEqual(watch.check(at: 108), .fine)
+        XCTAssertEqual(watch.check(at: 111), .restart, "sound came back, so it gets another chance")
+    }
+
+    func testInputChanges() {
+        let list = [mic, interface]
+        // Nothing chosen: follow the Mac.
+        XCTAssertNil(AudioDevices.change(from: mic, choice: nil, in: list, defaultID: "mic"))
+        XCTAssertEqual(AudioDevices.change(from: mic, choice: nil, in: list, defaultID: "usb"), "Now using USB Interface.")
+        // Unplugged.
+        XCTAssertEqual(AudioDevices.change(from: interface, choice: "usb", in: [mic], defaultID: "mic"),
+                       "USB Interface was disconnected. Using Built-in Microphone.")
+        XCTAssertEqual(AudioDevices.change(from: interface, choice: "usb", in: [], defaultID: nil),
+                       "USB Interface was disconnected.")
+        // The chosen one is back, or still missing.
+        XCTAssertEqual(AudioDevices.change(from: mic, choice: "usb", in: list, defaultID: "mic"), "Now using USB Interface.")
+        XCTAssertNil(AudioDevices.change(from: mic, choice: "usb", in: [mic], defaultID: "mic"))
+    }
+
+    func testNewInputStartsAtItsFirstChannel() {
+        let audio = AudioController(defaults: UserDefaults())
+        audio.choices = AudioChoices(inputID: "usb", channel: 3)
+        audio.chooseInput("usb")
+        XCTAssertEqual(audio.choices.channel, 3)
+        audio.chooseInput("mic")
+        XCTAssertEqual(audio.choices, AudioChoices(inputID: "mic", channel: 0))
+    }
+
+    func testMicrophoneStopsWhenItsWindowIsGone() {
+        let audio = AudioController(defaults: UserDefaults())
+        var session: TunerSession? = TunerSession(piano: Piano())
+        audio.claim(session!)
+        XCTAssertTrue(audio.isActive)
+        session = nil
+        audio.heard(nil, 48_000, 0, run: audio.run)
+        XCTAssertFalse(audio.isActive)
+    }
+
     func testListingDevicesDoesNotCrash() {
         for device in AudioDevices.inputs() + AudioDevices.outputs() {
             XCTAssertFalse(device.id.isEmpty)

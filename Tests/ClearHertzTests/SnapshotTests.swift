@@ -16,10 +16,17 @@ final class SnapshotTests: XCTestCase {
             window.isReleasedWhenClosed = false
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             window.contentView = host
-            window.orderFront(nil)
+            NSApplication.shared.setActivationPolicy(.regular)
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(nil)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.8))
             let frame = try XCTUnwrap(host.superview)
-            let image = try XCTUnwrap(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
+            let image = try XCTUnwrap(NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(frame.bounds.width) * 2, pixelsHigh: Int(frame.bounds.height) * 2,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            image.size = frame.bounds.size
             frame.cacheDisplay(in: frame.bounds, to: image)
             window.close()
             let png = try XCTUnwrap(image.representation(using: .png, properties: [:]))

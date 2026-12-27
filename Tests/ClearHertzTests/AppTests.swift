@@ -91,6 +91,17 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(session.curve.partial(48, 1), 442, accuracy: 1e-9)
     }
 
+    func testTypingA4() {
+        XCTAssertEqual(typedA4("442"), 442)
+        XCTAssertEqual(typedA4(" 442.5 "), 442.5)
+        XCTAssertEqual(typedA4("442,5"), 442.5)
+        for unfinished in ["", "4", "44", "abc", "500", "nan", "4425"] { XCTAssertNil(typedA4(unfinished), unfinished) }
+        XCTAssertEqual(finishedA4("500", current: 442), 480)
+        XCTAssertEqual(finishedA4("4", current: 442), 442, "a half-typed number is not a wish for 400")
+        XCTAssertEqual(finishedA4("abc", current: 442), 442)
+        XCTAssertEqual(finishedA4("441", current: 442), 441)
+    }
+
     func testStatusWords() {
         XCTAssertEqual(tuningStatus(cents: 0.4), "In tune")
         XCTAssertEqual(tuningStatus(cents: 12.34), "12.3 cents sharp")
