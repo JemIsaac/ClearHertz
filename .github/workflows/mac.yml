@@ -1,5 +1,7 @@
 name: Mac
-on: push
+on:
+  push:
+    branches: ["**"]  # releases run the tests themselves
 permissions:
   contents: read
 jobs:
@@ -35,10 +37,23 @@ jobs:
           sleep 8
           pgrep -x ClearHertz
           screencapture -x build/screen.png || true
+      - name: Check pianos go in the ClearHertz folder
+        run: |
+          pkill -x ClearHertz; sleep 2
+          open "$PWD/build/ClearHertz.app"
+          sleep 8
+          screencapture -x build/start.png || true
+          osascript -e 'tell application "System Events" to keystroke "n" using command down' || true
+          sleep 3
+          osascript -e 'tell application "System Events" to keystroke "s" using command down' || true
+          sleep 4
+          screencapture -x build/save.png || true
+          test -d ~/Documents/ClearHertz
       - run: ditto -c -k --keepParent build/ClearHertz.app build/ClearHertz.zip
       - uses: actions/upload-artifact@v5
+        if: always()
         with:
           name: ClearHertz
           path: |
             build/ClearHertz.zip
-            build/screen.png
+            build/*.png
