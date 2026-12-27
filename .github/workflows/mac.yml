@@ -1,5 +1,8 @@
 name: Mac
 on: push
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -11,7 +14,7 @@ jobs:
       - name: Test
         run: |
           set -o pipefail
-          swift test 2>&1 | tee test.log
+          swift test -c release -Xswiftc -enable-testing 2>&1 | tee test.log
       - name: Show failures
         if: failure()
         run: |
