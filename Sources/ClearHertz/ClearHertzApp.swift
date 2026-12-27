@@ -16,6 +16,7 @@ struct ClearHertzApp: App {
                 Link("ClearHertz Guide", destination: URL(string: "https://github.com/JemIsaac/ClearHertz/blob/main/GUIDE.md")!)
             }
         }
+        Settings { AudioPanel() }
     }
 }
 
@@ -32,6 +33,7 @@ private struct DocumentView: View {
     var body: some View {
         TunerView(session: session)
             .focusedSceneValue(session)
+            .onDisappear { AudioController.shared.stop(session) }
             .onChange(of: session.piano) { _, piano in
                 if document.piano != piano { document.piano = piano }
             }
@@ -43,9 +45,18 @@ private struct DocumentView: View {
 
 private struct TunerCommands: View {
     @FocusedValue(TunerSession.self) private var session
+    private let audio = AudioController.shared
 
     var body: some View {
         Group {
+            Button(isListening ? "Stop Listening" : "Listen") {
+                if let session { Task { await audio.toggleListening(session) } }
+            }
+            .keyboardShortcut("r")
+            Button(audio.isMonitoring ? "Stop Monitoring" : "Monitor Through Headphones") { audio.toggleMonitoring() }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+                .disabled(!audio.canMonitor)
+            Divider()
             Button(session?.isLocked == true ? "Unlock Key" : "Lock Key") { session?.toggleLock() }
                 .keyboardShortcut("l")
             Button("Previous Key") { session?.step(-1) }
@@ -55,9 +66,12 @@ private struct TunerCommands: View {
             Divider()
             Button("Measure String Stiffness") { session?.measure() }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(!isListening)
         }
         .disabled(session == nil)
     }
+
+    private var isListening: Bool { session.map(audio.isListening) ?? false }
 }
 
 private struct ImportButton: View {

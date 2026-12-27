@@ -57,11 +57,17 @@ final class TunerSession {
     }
 
     /// Takes a finished analysis. It may be a moment old, so a result for another key is dropped.
-    func apply(_ reading: Reading?, _ spectrum: Spectrum, at time: TimeInterval) {
+    func apply(_ reading: Reading?, _ spectrum: Spectrum?, at time: TimeInterval) {
         if isLocked, let reading, reading.key != key { return }
         self.reading = reading
         if let reading { key = reading.key }
-        continueMeasuring(spectrum, at: time)
+        if let spectrum { continueMeasuring(spectrum, at: time) }
+    }
+
+    /// Called when listening ends, so nothing old stays on screen.
+    func stopped() {
+        reading = nil
+        if measuring != nil { cancelMeasuring() }
     }
 
     private func continueMeasuring(_ spectrum: Spectrum, at time: TimeInterval) {

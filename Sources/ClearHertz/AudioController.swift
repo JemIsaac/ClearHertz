@@ -1,0 +1,219 @@
+import AVFoundation
+import Observation
+import TuningEngine
+
+/// Remembered on this Mac. Whether monitoring is on is deliberately not here: it always starts off.
+struct AudioChoices: Codable, Equatable {
+    var inputID: String?
+    var channel = 0
+    var outputID: String?
+    var volume: Float = 0.5
+}
+
+/// The app's one connection to sound devices. Only one window listens at a time.
+@MainActor @Observable
+final class AudioController {
+    static let shared = AudioController()
+
+    enum Problem: Equatable {
+        case microphoneRefused, noInput
+    }
+
+    var choices: AudioChoices {
+        didSet { if choices != oldValue { choicesChanged(from: oldValue) } }
+    }
+    private(set) var inputs: [AudioDevice] = []
+    private(set) var outputs: [AudioDevice] = []
+    /// The devices in use, which differ from the choices when a chosen one is missing.
+    private(set) var input: AudioDevice?
+    private(set) var output: AudioDevice?
+    private(set) var isMonitoring = false
+    var isConfirmingMonitoring = false
+    /// Peak level from 0 to 1.
+    private(set) var level: Float = 0
+    private(set) var isTooLoud = false
+    private(set) var notice: String?
+    var problem: Problem?
+
+    private var listenerID: ObjectIdentifier?
+    @ObservationIgnored private weak var listener: TunerSession?
+    @ObservationIgnored private var capture: AudioCapture?
+    /// Changes with every start, so late sound from an old device is ignored.
+    @ObservationIgnored private var run = 0
+    @ObservationIgnored private var isAnalysing = false
+    @ObservationIgnored private var lastTooLoud = -Double.infinity
+    @ObservationIgnored private let analyzer = SpectrumAnalyzer()
+    @ObservationIgnored private let defaults: UserDefaults
+    private static let defaultsKey = "audioChoices"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        choices = defaults.data(forKey: Self.defaultsKey)
+            .flatMap { try? JSONDecoder().decode(AudioChoices.self, from: $0) } ?? AudioChoices()
+    }
+
+    // MARK: Listening
+
+    func isListening(_ session: TunerSession) -> Bool { listenerID == ObjectIdentifier(session) }
+
+    func toggleListening(_ session: TunerSession) async {
+        if isListening(session) { return stop() }
+        problem = nil
+        guard await AVCaptureDevice.requestAccess(for: .audio) else {
+            problem = .microphoneRefused
+            return
+        }
+        notice = nil
+        claim(session)
+        startCapture()
+    }
+
+    /// Makes this the only listening window.
+    func claim(_ session: TunerSession) {
+        if listener !== session { listener?.stopped() }
+        listener = session
+        listenerID = ObjectIdentifier(session)
+    }
+
+    func stop(_ session: TunerSession) {
+        if isListening(session) { stop() }
+    }
+
+    private func stop() {
+        run += 1
+        capture?.stop()
+        capture = nil
+        isMonitoring = false
+        isConfirmingMonitoring = false
+        level = 0
+        isTooLoud = false
+        listener?.stopped()
+        listener = nil
+        listenerID = nil
+    }
+
+    private func startCapture() {
+        run += 1
+        let run = run
+        capture?.stop()
+        capture = nil
+        refreshDevices()
+        let wanted = AudioDevices.resolve(choices.inputID, in: inputs, defaultID: AudioDevices.defaultInputID)
+        guard let device = wanted.device else {
+            stop()
+            problem = .noInput
+            return
+        }
+        if wanted.wasMissing { notice = "The chosen input is not connected. Using \(device.name)." }
+        input = device
+        do {
+            let capture = try AudioCapture(deviceID: device.id, channel: choices.channel) { [weak self] block, rate, peak in
+                Task { @MainActor in self?.heard(block, rate, peak, run: run) }
+            }
+            capture.start()
+            self.capture = capture
+            if isMonitoring { applyMonitoring() }
+            watchDevices(run: run)
+        } catch {
+            stop()
+            notice = "\(device.name) could not be used. \(error.localizedDescription)"
+        }
+    }
+
+    private func heard(_ block: [Float]?, _ sampleRate: Double, _ peak: Float, run: Int) {
+        guard run == self.run, let session = listener else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        level = peak
+        if peak >= 0.9886 { lastTooLoud = now }  // -0.1 dB
+        isTooLoud = now - lastTooLoud < 2
+
+        // Skip this block if the last one is still being worked on.
+        guard let block, !isAnalysing else { return }
+        isAnalysing = true
+        let (analyzer, curve, locked) = (analyzer, session.curve, session.isLocked ? session.key : nil)
+        Task {
+            let (spectrum, reading) = await Task.detached(priority: .userInitiated) {
+                let spectrum = analyzer.spectrum(block, sampleRate: sampleRate)
+                return (spectrum, Tuner.read(spectrum, curve: curve, lockedKey: locked))
+            }.value
+            isAnalysing = false
+            if run == self.run { session.apply(reading, spectrum, at: now) }
+        }
+    }
+
+    // MARK: Devices
+
+    func refreshDevices() {
+        let (newInputs, newOutputs) = (AudioDevices.inputs(), AudioDevices.outputs())
+        if newInputs != inputs { inputs = newInputs }
+        if newOutputs != outputs { outputs = newOutputs }
+        // While monitoring, the output must never change by itself.
+        guard !isMonitoring else { return }
+        let wanted = AudioDevices.resolve(choices.outputID, in: outputs, defaultID: AudioDevices.defaultOutputID).device
+        if wanted != output { output = wanted }
+    }
+
+    // ponytail: checks twice a second instead of subscribing to Core Audio's many change events.
+    private func watchDevices(run: Int) {
+        Task {
+            while run == self.run {
+                try? await Task.sleep(for: .seconds(0.5))
+                guard run == self.run else { return }
+                refreshDevices()
+                // Comparing the whole device also catches headphones pulled from a jack shared with the speakers.
+                if isMonitoring, let output, !outputs.contains(output) {
+                    stopMonitoring()
+                    notice = "\(output.name) was disconnected, so monitoring is off."
+                }
+                if let input, !inputs.contains(where: { $0.id == input.id }) {
+                    notice = nil
+                    startCapture()
+                    if let new = self.input, capture != nil {
+                        notice = "\(input.name) was disconnected. Using \(new.name)."
+                    }
+                }
+            }
+        }
+    }
+
+    private func choicesChanged(from old: AudioChoices) {
+        if let data = try? JSONEncoder().encode(choices) { defaults.set(data, forKey: Self.defaultsKey) }
+        if choices.outputID != old.outputID {
+            // Off first: the new output may be a loudspeaker, which needs a warning.
+            stopMonitoring()
+            refreshDevices()
+        }
+        if choices.volume != old.volume { capture?.setVolume(choices.volume) }
+        if capture != nil, choices.inputID != old.inputID || choices.channel != old.channel {
+            notice = nil
+            startCapture()
+        }
+    }
+
+    // MARK: Monitoring
+
+    /// Turns monitoring off, or on after a warning if it could howl.
+    func toggleMonitoring() {
+        if isMonitoring { return stopMonitoring() }
+        guard capture != nil, let output else { return }
+        if AudioDevices.needsHowlWarning(output) { isConfirmingMonitoring = true } else { startMonitoring() }
+    }
+
+    func startMonitoring() {
+        guard capture != nil, output != nil else { return }
+        isMonitoring = true
+        applyMonitoring()
+    }
+
+    private func stopMonitoring() {
+        guard isMonitoring else { return }
+        isMonitoring = false
+        applyMonitoring()
+    }
+
+    private func applyMonitoring() {
+        capture?.monitor(on: isMonitoring ? output?.id : nil, volume: choices.volume)
+    }
+
+    var canMonitor: Bool { listenerID != nil && output != nil }
+}
