@@ -1,0 +1,73 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ClearHertz</title>
+<style>:root{color-scheme:light dark;--bg:#f4f6fb;--card:#fff;--fg:#172033;--line:#dbe1ee;--a:#3b5bdb}@media(prefers-color-scheme:dark){:root{--bg:#0f1320;--card:#1a2033;--fg:#eef1f8;--line:#2d3650;--a:#7b93ff}}
+body{font:15px system-ui;background:var(--bg);color:var(--fg);max-width:760px;margin:auto;padding:20px;text-align:center}h2{font-size:30px;margin:4px 0 14px;color:var(--a)}canvas{width:100%;display:block;margin:10px 0;background:var(--card);border:1px solid var(--line);border-radius:14px}#note{font-size:104px;font-weight:700;line-height:1.1}button,select,input{font:inherit;margin:3px;padding:7px 12px;border:1px solid var(--line);border-radius:9px;background:var(--card);color:var(--fg)}button{cursor:pointer}#go{background:var(--a);color:#fff}.ok{color:#1a9d55}details{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-top:14px}</style>
+<h2>ClearHertz</h2>
+<div><button id="go">Start microphone</button> A4 <input id="a4" type="number" value="440" min="400" max="480" step="0.1" style="width:5em">
+<select id="style"><option value="bal">Balanced</option><option value="oct">Clean octaves</option><option value="twelve">Pure twelfths</option></select>
+<select id="temp"></select></div>
+<div id="note">–</div><div id="cents">Play one key</div>
+<canvas id="dial" width="760" height="90"></canvas>
+<div><button id="lock">Lock key</button><button id="down">◀</button><button id="up">▶</button><button id="meas">Measure string stiffness</button></div>
+<canvas id="curve" width="760" height="180"></canvas><small>Stretch curve in cents; dots are measured keys</small>
+<div><input id="name" placeholder="Piano name"><button id="save">Export</button> Open <input id="load" type="file" accept=".json"></div>
+<details><summary><b>Quick guide</b></summary><ol><li>Start the microphone in a quiet room.</li><li>For each A and D♯: play it, lock the key, press Measure, and play it again.</li><li>Unlock. Mute all but one string, play, and turn the pin in small steps until the strobe stops.</li><li>Tune the other strings of the unison to the first.</li><li>Export the piano file to keep your measurements.</li></ol></details>
+<script>
+const $=id=>document.getElementById(id),N=['A','A♯','B','C','C♯','D','D♯','E','F','F♯','G','G♯'];
+// cents offsets from equal temperament, starting at C
+const T={Equal:[0,0,0,0,0,0,0,0,0,0,0,0],'Werckmeister III':[0,-9.8,-7.8,-5.9,-9.8,-2,-11.7,-3.9,-7.8,-11.7,-3.9,-7.8],'Kirnberger III':[0,-9.8,-6.8,-5.9,-13.7,-2,-9.8,-3.4,-7.8,-10.3,-3.9,-11.7],Vallotti:[0,-5.9,-3.9,-2,-7.8,2,-7.8,-2,-3.9,-5.9,0,-9.8]};
+for(const k in T)$('temp').add(new Option(k));
+let B={},key=48,locked=false,measuring=false,target=[],an,ctx,buf,cents=null,phase=0;
+try{const s=JSON.parse(localStorage.ch);B=s.B;$('a4').value=s.a4;$('name').value=s.name}catch{}
+const bDef=k=>k<20?3e-4*Math.pow(.97,k):1.5e-4*Math.pow(2,(k-20)/11);
+function bOf(k){const m=Object.keys(B).map(Number).sort((a,b)=>a-b);if(!m.length)return bDef(k);
+ // interpolate the measured/default ratio between measured keys
+ const r=i=>Math.log(B[i]/bDef(i));let lo=m.filter(i=>i<=k).pop(),hi=m.find(i=>i>=k);lo??=hi;hi??=lo;
+ return bDef(k)*Math.exp(lo==hi?r(lo):r(lo)+(r(hi)-r(lo))*(k-lo)/(hi-lo))}
+const P=(k,n)=>n*Math.sqrt(1+bOf(k)*n*n);
+function curve(){const a4=+$('a4').value||440,s=$('style').value,f=[];
+ // ratio f0(high)/f0(low) that makes partial a of low meet partial b of high
+ const m=(l,h,a,b)=>P(l,a)/P(h,b);
+ const oct=l=>s=='oct'?m(l,l+12,4,2):Math.sqrt(m(l,l+12,4,2)*m(l,l+12,2,1));
+ const R=oct(36);for(let i=36;i<=48;i++)f[i]=a4*Math.pow(R,(i-48)/12);
+ const ratio=(l,h)=>h-l==19?m(l,h,3,1):l<27?m(l,h,6,3):oct(l);
+ const d=k=>s=='twelve'&&(k<36||k>=55)?19:12;
+ for(let k=49;k<88;k++)f[k]=f[k-d(k)]*ratio(k-d(k),k);
+ for(let k=35;k>=0;k--)f[k]=f[k+d(k)]/ratio(k,k+d(k));
+ const t=T[$('temp').value];target=f.map((v,k)=>v*Math.pow(2,(t[(k+9)%12]-t[9])/1200));draw();store()}
+const data=()=>({name:$('name').value,a4:$('a4').value,B});
+function store(){try{localStorage.ch=JSON.stringify(data())}catch{}}
+function draw(){const c=$('curve').getContext('2d'),a4=+$('a4').value||440;c.clearRect(0,0,760,180);c.fillStyle='#888';c.fillRect(0,90,760,1);
+ target.forEach((v,k)=>{const y=90-1200*Math.log2(v/(a4*2**((k-48)/12)))*2;c.fillStyle=k==key?'#e67e22':'#3b82f6';c.fillRect(k*8.6,y,B[k]?7:3,B[k]?7:3)})}
+function peak(f){const w=ctx.sampleRate/an.fftSize,a=Math.max(1,Math.floor(f*.975/w)),z=Math.min(buf.length-2,Math.ceil(f*1.025/w));let i=a;
+ for(let j=a;j<=z;j++)if(buf[j]>buf[i])i=j;const l=buf[i-1],c=buf[i],r=buf[i+1];if(c<l||c<r||c<-85)return null;
+ return{f:(i+.5*(l-r)/(l-2*c+r))*w,db:c}}
+const amp=f=>{const p=f<ctx.sampleRate/2.2&&peak(f);return p?Math.sqrt(10**(p.db/20)):0};
+function detect(){let best=null,top=.05;for(let k=0;k<88;k++){const f=target[k];let s=0;for(let n=1;n<=6;n++)s+=amp(f*P(k,n))-.6*amp(f*(n-.5));if(s>top){top=s;best=k}}return best}
+function measure(){const f=target[key],x=[],y=[];for(let n=1;n<=10;n++){const p=peak(f*P(key,n));if(p){x.push(n*n);y.push((p.f/n)**2)}}
+ if(x.length<4)return;const avg=v=>v.reduce((a,b)=>a+b)/v.length,mx=avg(x),my=avg(y);
+ const slope=x.reduce((s,v,i)=>s+(v-mx)*(y[i]-my),0)/x.reduce((s,v)=>s+(v-mx)**2,0),b=slope/(my-slope*mx);
+ if(b>1e-5&&b<.02){B[key]=b;measuring=false;curve();$('meas').textContent='Measured ✓ – measure again'}}
+function tick(){an.getFloatFrequencyData(buf);
+ if(!locked){const k=detect();if(k!=null&&k!=key){key=k;draw()}}
+ if(measuring)measure();
+ const n=key<24?6:key<40?4:key<60?2:1,want=target[key]*P(key,n),p=peak(want);cents=p?1200*Math.log2(p.f/want):null;
+ $('note').textContent=N[key%12]+Math.floor((key+9)/12);
+ $('cents').textContent=cents==null?'Listening…':(cents>0?'+':'')+cents.toFixed(1)+' cents · target '+target[key].toFixed(2)+' Hz';
+ $('note').className=cents!=null&&Math.abs(cents)<1?'ok':''}
+function anim(){const c=$('dial').getContext('2d');c.clearRect(0,0,760,90);
+ if(cents!=null){phase=(phase+cents*.4+760)%76;c.fillStyle='#3b82f6';for(let x=phase-76;x<760;x+=76)c.fillRect(x,0,38,40);
+  c.fillStyle=Math.abs(cents)<1?'#1a9d55':'#e67e22';c.fillRect(376+Math.max(-50,Math.min(50,cents))*7.4,50,8,40)}
+ c.fillStyle='#888';c.fillRect(379,45,2,45);requestAnimationFrame(anim)}
+$('go').onclick=async()=>{try{const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+ ctx=new AudioContext();an=ctx.createAnalyser();an.fftSize=32768;an.smoothingTimeConstant=0;ctx.createMediaStreamSource(s).connect(an);
+ buf=new Float32Array(an.frequencyBinCount);$('go').disabled=true;setInterval(tick,120);anim()}catch(e){$('cents').textContent='Microphone unavailable: '+e.message}};
+const lock=v=>{locked=v;$('lock').textContent=v?'Unlock key':'Lock key'};
+$('lock').onclick=()=>lock(!locked);
+const step=d=>{key=Math.max(0,Math.min(87,key+d));lock(true);measuring=false;draw();$('note').textContent=N[key%12]+Math.floor((key+9)/12)};
+$('down').onclick=()=>step(-1);$('up').onclick=()=>step(1);
+$('meas').onclick=()=>{if(!an)return;lock(true);measuring=true;$('meas').textContent='Play the locked key…'};
+for(const i of['a4','style','temp','name'])$(i).onchange=curve;
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data())]));a.download=($('name').value||'piano')+'.json';a.click()};
+$('load').onchange=async e=>{try{const s=JSON.parse(await e.target.files[0].text());B=s.B;$('a4').value=s.a4;$('name').value=s.name;curve()}catch{alert('Not a ClearHertz file')}};
+curve();
+</script>
