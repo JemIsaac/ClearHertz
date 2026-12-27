@@ -4,6 +4,8 @@ import UniformTypeIdentifiers
 
 @main
 struct ClearHertzApp: App {
+    init() { PianoFolder.use() }
+
     var body: some Scene {
         DocumentGroup(newDocument: PianoDocument()) { file in
             DocumentView(document: file.$document)

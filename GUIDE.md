@@ -54,7 +54,7 @@ If a string is so far out that the wrong note shows, lock the right key first. C
 
 ## 4. Save
 
-Press **⌘S**. Each piano is its own `.clearhertz` file holding its settings and measurements.
+Press **⌘S**. Each piano is its own `.clearhertz` file holding its settings and measurements. ClearHertz keeps them in a **ClearHertz** folder inside Documents, and you can save anywhere else too. If macOS asks to let ClearHertz use your Documents folder, press **Allow**.
 
 To bring in a piano exported from the old web version, choose **File → Import Web Version File…**. Your old file is not changed.
 

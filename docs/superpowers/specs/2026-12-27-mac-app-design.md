@@ -149,7 +149,7 @@ Mac document windows provide open, save, autosave and recent files. Files end in
 | Monitoring output unplugged | Monitoring turns off and says so; tuning continues |
 | Second window starts listening | The first window stops |
 
-Sound is analysed on the Mac. It is never recorded, saved or sent anywhere, and the app makes no network connections. The app runs in Apple's sandbox with access only to sound input and files the user picks.
+Sound is analysed on the Mac. It is never recorded, saved or sent anywhere, and the app makes no network connections. The app runs in Apple's sandbox with access only to sound input, its own Documents/ClearHertz folder and files the user picks.
 
 ## Testing
 
