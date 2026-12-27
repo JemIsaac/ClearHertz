@@ -46,4 +46,8 @@ final class SnapshotTests: XCTestCase {
             try save(TunerView(session: session), name, size: CGSize(width: 760, height: 640))
         }
     }
+
+    func testAudioPanel() throws {
+        try save(AudioPanel(), "audio", size: CGSize(width: 400, height: 420))
+    }
 }

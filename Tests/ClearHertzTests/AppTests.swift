@@ -96,5 +96,6 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(tuningStatus(cents: 12.34), "12.3 cents sharp")
         XCTAssertEqual(tuningStatus(cents: -3), "3.0 cents flat")
         XCTAssertEqual(tuningStatus(cents: nil), "Listening…")
+        XCTAssertEqual(tuningStatus(cents: nil, isListening: false), "Press Listen to start")
     }
 }
