@@ -99,6 +99,7 @@ final class AppTests: XCTestCase {
         XCTAssertEqual(finishedA4("500", current: 442), 480)
         XCTAssertEqual(finishedA4("4", current: 442), 442, "a half-typed number is not a wish for 400")
         XCTAssertEqual(finishedA4("abc", current: 442), 442)
+        XCTAssertEqual(finishedA4("nan", current: 442), 442)
         XCTAssertEqual(finishedA4("441", current: 442), 441)
     }
 

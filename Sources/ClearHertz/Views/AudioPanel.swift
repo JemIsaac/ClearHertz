@@ -6,13 +6,13 @@ struct AudioPanel: View {
     var body: some View {
         Form {
             Section("Input") {
-                Picker("Microphone", selection: $audio.choices.inputID) {
+                Picker("Microphone", selection: Binding { audio.choices.inputID } set: { audio.chooseInput($0) }) {
                     Text("Mac's current input").tag(String?.none)
                     ForEach(audio.inputs) { Text($0.name).tag(String?.some($0.id)) }
                     if let missing = missing(audio.choices.inputID, in: audio.inputs) { missing }
                 }
                 if channels > 1 {
-                    Picker("Channel", selection: $audio.choices.channel) {
+                    Picker("Channel", selection: Binding { min(audio.choices.channel, channels - 1) } set: { audio.choices.channel = $0 }) {
                         ForEach(0..<channels, id: \.self) { Text("Input \($0 + 1)") }
                     }
                 }
@@ -28,6 +28,15 @@ struct AudioPanel: View {
             Section {
                 Toggle("Hear the microphone live", isOn: Binding { audio.isMonitoring } set: { _ in audio.toggleMonitoring() })
                     .disabled(!audio.canMonitor)
+                if audio.isConfirmingMonitoring {
+                    // Here as well as on the tuner window, which may be hidden behind Settings.
+                    VStack(alignment: .leading) {
+                        Label("If \(audio.output?.name ?? "this output") is a loudspeaker, it can make a loud howl.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.orange)
+                        Button("Turn On Anyway") { audio.startMonitoring() }
+                    }
+                }
                 Picker("Output", selection: $audio.choices.outputID) {
                     Text("Mac's current output").tag(String?.none)
                     ForEach(audio.outputs) { Text($0.name).tag(String?.some($0.id)) }
@@ -43,11 +52,23 @@ struct AudioPanel: View {
         .formStyle(.grouped)
         .frame(width: 400)
         .fixedSize(horizontal: false, vertical: true)
-        .onAppear { audio.refreshDevices() }
+        .onAppear { audio.panelsShown += 1 }
+        .onDisappear {
+            audio.panelsShown -= 1
+            audio.isConfirmingMonitoring = false  // closing the panel means no
+        }
+        .task {
+            // Shows devices as they are plugged in.
+            while !Task.isCancelled {
+                audio.refreshDevices()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     private var channels: Int {
-        AudioDevices.resolve(audio.choices.inputID, in: audio.inputs, defaultID: AudioDevices.defaultInputID).device?.channels ?? 1
+        if audio.isActive, let input = audio.input { return input.channels }
+        return AudioDevices.resolve(audio.choices.inputID, in: audio.inputs, defaultID: AudioDevices.defaultInputID).device?.channels ?? 1
     }
 
     /// -60 dB to 0 dB, as 0 to 1.

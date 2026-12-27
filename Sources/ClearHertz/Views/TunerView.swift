@@ -16,6 +16,7 @@ struct TunerView: View {
 
     var body: some View {
         VStack(spacing: 16) {
+            SettingsRow(session: session)
             Notices(audio: audio)
             NoteView(session: session, isListening: isListening)
             StrobeView(cents: session.reading?.cents)
@@ -26,7 +27,7 @@ struct TunerView: View {
         }
         .padding(20)
         .frame(minWidth: 620, minHeight: 560)
-        .toolbar { SettingsToolbar(session: session, audio: audio) }
+        .toolbar { SoundToolbar(session: session, audio: audio) }
         .confirmationDialog("Play the microphone through \(audio.output?.name ?? "this output")?", isPresented: confirming) {
             Button("Turn On Monitoring") { audio.startMonitoring() }
             Button("Cancel", role: .cancel) {}
@@ -39,7 +40,12 @@ struct TunerView: View {
 
     /// Only the listening window asks.
     private var confirming: Binding<Bool> {
-        Binding { audio.isConfirmingMonitoring && isListening } set: { audio.isConfirmingMonitoring = $0 }
+        Binding {
+            audio.isConfirmingMonitoring && isListening && audio.panelsShown == 0
+        } set: { isShown in
+            // Opening a panel hides this too, and must not count as an answer.
+            if !isShown, audio.panelsShown == 0 { audio.isConfirmingMonitoring = false }
+        }
     }
 }
 
@@ -126,8 +132,8 @@ private struct KeyControls: View {
     }
 }
 
-private struct SettingsToolbar: ToolbarContent {
-    @Bindable var session: TunerSession
+private struct SoundToolbar: ToolbarContent {
+    let session: TunerSession
     let audio: AudioController
     @State private var showsAudio = false
 
@@ -144,27 +150,73 @@ private struct SettingsToolbar: ToolbarContent {
                 .help("Choose the microphone and headphones")
                 .popover(isPresented: $showsAudio) { AudioPanel() }
         }
-        ToolbarItemGroup(placement: .primaryAction) {
-            HStack(spacing: 4) {
-                Text("A4")
-                TextField("A4 in hertz", value: a4, format: .number.precision(.fractionLength(0...1)))
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 60)
-                    .help("Pitch of A4, from 400 to 480 Hz")
+    }
+}
+
+/// Reads A4 while it is being typed. Nil until it is a whole, allowed number.
+func typedA4(_ text: String) -> Double? {
+    let number = Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+    return number.flatMap { Piano.a4Range.contains($0) ? $0 : nil }
+}
+
+/// What A4 becomes when typing ends. A full number out of range goes to the nearest allowed one.
+func finishedA4(_ text: String, current: Double) -> Double {
+    if let value = typedA4(text) { return value }
+    let digits = text.trimmingCharacters(in: .whitespaces)
+    guard digits.count >= 3, let value = Double(digits), value.isFinite else { return current }
+    return Piano.clampA4(value)
+}
+
+/// Uses a number as soon as it is complete, so what is on screen is always what the tuner uses.
+private struct A4Field: View {
+    @Binding var a4: Double
+    @State private var text = ""
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        TextField("A4 in hertz", text: $text)
+            .textFieldStyle(.roundedBorder)
+            .multilineTextAlignment(.trailing)
+            .labelsHidden()
+            .frame(width: 60)
+            .focused($isFocused)
+            .help("Pitch of A4, from 400 to 480 Hz")
+            .onAppear(perform: show)
+            .onSubmit(finish)
+            .onChange(of: isFocused) { if !isFocused { finish() } }
+            .onChange(of: text) { if isFocused, let value = typedA4(text), value != a4 { a4 = value } }
+            .onChange(of: a4) { if typedA4(text) != a4 { show() } }
+    }
+
+    private func finish() {
+        a4 = finishedA4(text, current: a4)
+        show()
+    }
+
+    private func show() {
+        text = a4.formatted(.number.precision(.fractionLength(0...2)).grouping(.never))
+    }
+}
+
+private struct SettingsRow: View {
+    @Bindable var session: TunerSession
+
+    var body: some View {
+        HStack(spacing: 16) {
+            LabeledContent("A4") {
+                HStack(spacing: 4) {
+                    A4Field(a4: $session.piano.a4)
+                    Text("Hz").foregroundStyle(.secondary)
+                }
             }
             Picker("Style", selection: $session.piano.style) {
                 ForEach(TuningStyle.allCases, id: \.self) { Text($0.title) }
             }
-            .help("Tuning style")
             Picker("Temperament", selection: $session.piano.temperament) {
                 ForEach(Temperament.allCases, id: \.self) { Text($0.title) }
             }
-            .help("Temperament")
         }
-    }
-
-    private var a4: Binding<Double> {
-        Binding { session.piano.a4 } set: { session.piano.a4 = Piano.clampA4($0) }
+        .fixedSize()
     }
 }
 

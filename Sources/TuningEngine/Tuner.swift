@@ -30,25 +30,35 @@ public enum Tuner {
     }
 
     private static func detect(_ spectrum: Spectrum, _ curve: TuningCurve) -> Int? {
-        func strength(_ frequency: Double) -> Double {
-            spectrum.peak(near: frequency, cents: searchRange).map { pow(10, $0.level / 40) } ?? 0
+        func strength(_ peak: Peak?) -> Double { peak.map { pow(10, $0.level / 40) } ?? 0 }
+        let hum = [50.0, 60].filter { mains in
+            [mains, 2 * mains].contains { spectrum.peak(near: $0, cents: 10) != nil }
         }
         var best: Int?
         var bestScore = 0.05
         for key in 0..<88 {
             var score = 0.0
-            var found = 0
+            var found: [Double] = []
             for n in 1...6 {
                 let partial = curve.partial(key, n)
-                let level = strength(partial)
-                if level > 0 { found += 1 } else if partial < spectrum.limit { score -= 0.02 }
+                let peak = spectrum.peak(near: partial, cents: searchRange)
+                if let peak { found.append(peak.frequency) } else if partial < spectrum.limit { score -= 0.02 }
                 // A peak between partials means the real note is an octave lower.
-                score += level - 0.6 * strength(curve.targets[key] * (Double(n) - 0.5))
+                let between = spectrum.peak(near: curve.targets[key] * (Double(n) - 0.5), cents: searchRange)
+                score += strength(peak) - 0.6 * strength(between)
             }
-            // A lone tone low down is mains hum, not a string.
-            guard key >= 60 || found >= 2 else { continue }
-            if score > bestScore { (best, bestScore) = (key, score) }
+            guard score > bestScore else { continue }
+            // Low down, a lone tone or exact multiples of the mains frequency are hum. Real strings run sharp of them.
+            if key < 60, found.count < 2 || hum.contains(where: { isHum(found, mains: $0) }) { continue }
+            (best, bestScore) = (key, score)
         }
         return best
+    }
+
+    private static func isHum(_ frequencies: [Double], mains: Double) -> Bool {
+        frequencies.allSatisfy { frequency in
+            let multiple = max(1, (frequency / mains).rounded()) * mains
+            return abs(1200 * log2(frequency / multiple)) < 6
+        }
     }
 }

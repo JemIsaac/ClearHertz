@@ -30,7 +30,7 @@ struct CurveView: View {
         .chartXAxis {
             AxisMarks(values: Array(stride(from: 0, to: 88, by: 12))) { value in
                 AxisGridLine()
-                AxisValueLabel { Text(noteName(value.as(Int.self) ?? 0)) }
+                AxisValueLabel(anchor: .top) { Text(noteName(value.as(Int.self) ?? 0)) }
             }
         }
         .chartYAxisLabel("cents")

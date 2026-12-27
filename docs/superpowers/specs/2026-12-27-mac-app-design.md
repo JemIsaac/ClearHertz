@@ -1,6 +1,6 @@
 # ClearHertz for Mac: version 1 design
 
-Date: 27 December 2026. Status: awaiting review.
+Date: 27 December 2026. Status: approved. Updated after the code review.
 
 ## Goal
 
@@ -81,7 +81,7 @@ Chosen input and channel → latest 32,768 samples → Spectrum → Tuner → sc
 
 One window per piano, top to bottom:
 
-1. **Toolbar:** Listen, Audio, A4, style, temperament.
+1. **Toolbar:** Listen, Audio. Below it, a row with A4, style and temperament, so none is ever hidden.
 2. **Note:** large note name, cents, target frequency, and "Locked" when locked.
 3. **Strobe and needle:** right means sharp, left means flat.
 4. **Key controls:** previous, lock, next, measure.
@@ -143,6 +143,8 @@ Mac document windows provide open, save, autosave and recent files. Files end in
 | Microphone refused | Explains why it is needed, with a button to System Settings |
 | No microphone | Says so; everything except listening still works |
 | Microphone unplugged or changed | Switches to the default input and says so, or stops if there is none |
+| Device connected but sending nothing for 5 seconds | Restarts once, then stops and says so |
+| Mains hum | Not shown as a note, unless it is about as loud as the piano |
 | Too quiet or no note | Shows "Listening…", never a made-up reading |
 | Monitoring output unplugged | Monitoring turns off and says so; tuning continues |
 | Second window starts listening | The first window stops |

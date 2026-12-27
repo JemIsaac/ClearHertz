@@ -24,6 +24,32 @@ func pickChannel(_ channel: Int, of channels: Int, from samples: [Float]) -> [Fl
     return stride(from: min(max(channel, 0), channels - 1), to: samples.count, by: channels).map { samples[$0] }
 }
 
+/// Notices when a device is connected but sends nothing, which would otherwise look like a quiet room.
+struct SoundWatch {
+    enum Action { case fine, restart, giveUp }
+    static let patience = 5.0
+
+    private var lastSound: TimeInterval
+    private var hasRestarted = false
+
+    init(startedAt time: TimeInterval) { lastSound = time }
+
+    mutating func heard(at time: TimeInterval) {
+        lastSound = time
+        hasRestarted = false
+    }
+
+    mutating func restarted(at time: TimeInterval) {
+        lastSound = time
+        hasRestarted = true
+    }
+
+    func check(at time: TimeInterval) -> Action {
+        guard time - lastSound >= Self.patience else { return .fine }
+        return hasRestarted ? .giveUp : .restart
+    }
+}
+
 /// Listens to one input, and plays it through one output when monitoring.
 final class AudioCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
     /// About 10 times a second, on a background queue: the newest block, its sample rate and the peak level (0 to 1).
@@ -69,14 +95,24 @@ final class AudioCapture: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate
     }
 
     /// Nil turns monitoring off.
-    func monitor(on outputID: String?, volume: Float) {
+    func monitor(on outputID: String?, volume: Float, failed: @escaping @MainActor () -> Void) {
         control.async { [self] in
-            session.beginConfiguration()
-            defer { session.commitConfiguration() }
-            guard let outputID else { return session.removeOutput(monitor) }
+            let isAdded = session.outputs.contains(monitor)
+            guard let outputID else {
+                if isAdded { session.removeOutput(monitor) }
+                return
+            }
             monitor.outputDeviceUniqueID = outputID
-            monitor.volume = volume
-            if !session.outputs.contains(monitor), session.canAddOutput(monitor) { session.addOutput(monitor) }
+            // Silent until the channels are chosen, so the others are never heard.
+            monitor.volume = 0
+            if !isAdded {
+                guard session.canAddOutput(monitor) else {
+                    Task { @MainActor in failed() }
+                    return
+                }
+                session.addOutput(monitor)
+            }
+            defer { monitor.volume = volume }
             for connection in monitor.connections {
                 let last = connection.audioChannels.count - 1
                 for (index, audio) in connection.audioChannels.enumerated() {

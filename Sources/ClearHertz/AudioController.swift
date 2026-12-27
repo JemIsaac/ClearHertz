@@ -29,6 +29,8 @@ final class AudioController {
     private(set) var output: AudioDevice?
     private(set) var isMonitoring = false
     var isConfirmingMonitoring = false
+    /// While an Audio panel is open, the howl warning appears there instead of on the tuner window.
+    var panelsShown = 0
     /// Peak level from 0 to 1.
     private(set) var level: Float = 0
     private(set) var isTooLoud = false
@@ -39,7 +41,9 @@ final class AudioController {
     @ObservationIgnored private weak var listener: TunerSession?
     @ObservationIgnored private var capture: AudioCapture?
     /// Changes with every start, so late sound from an old device is ignored.
-    @ObservationIgnored private var run = 0
+    @ObservationIgnored private(set) var run = 0
+    @ObservationIgnored private var watch = SoundWatch(startedAt: 0)
+    @ObservationIgnored private var stopWatchingJack: () -> Void = {}
     @ObservationIgnored private var isAnalysing = false
     @ObservationIgnored private var lastTooLoud = -Double.infinity
     @ObservationIgnored private let analyzer = SpectrumAnalyzer()
@@ -54,6 +58,8 @@ final class AudioController {
 
     // MARK: Listening
 
+    var isActive: Bool { listenerID != nil }
+
     func isListening(_ session: TunerSession) -> Bool { listenerID == ObjectIdentifier(session) }
 
     func toggleListening(_ session: TunerSession) async {
@@ -65,8 +71,11 @@ final class AudioController {
         }
         notice = nil
         claim(session)
+        watch = SoundWatch(startedAt: now)
         startCapture()
     }
+
+    private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     /// Makes this the only listening window.
     func claim(_ session: TunerSession) {
@@ -83,6 +92,8 @@ final class AudioController {
         run += 1
         capture?.stop()
         capture = nil
+        stopWatchingJack()
+        stopWatchingJack = {}
         isMonitoring = false
         isConfirmingMonitoring = false
         level = 0
@@ -120,9 +131,13 @@ final class AudioController {
         }
     }
 
-    private func heard(_ block: [Float]?, _ sampleRate: Double, _ peak: Float, run: Int) {
-        guard run == self.run, let session = listener else { return }
-        let now = ProcessInfo.processInfo.systemUptime
+    /// Sound from the microphone, about 10 times a second.
+    func heard(_ block: [Float]?, _ sampleRate: Double, _ peak: Float, run: Int) {
+        guard run == self.run else { return }
+        // The window has gone, so the microphone must not stay on.
+        guard let session = listener else { return stop() }
+        let now = now
+        watch.heard(at: now)
         level = peak
         if peak >= 0.9886 { lastTooLoud = now }  // -0.1 dB
         isTooLoud = now - lastTooLoud < 2
@@ -165,15 +180,36 @@ final class AudioController {
                     stopMonitoring()
                     notice = "\(output.name) was disconnected, so monitoring is off."
                 }
-                if let input, !inputs.contains(where: { $0.id == input.id }) {
-                    notice = nil
+                if let input, let change = AudioDevices.change(
+                    from: input, choice: choices.inputID, in: inputs, defaultID: AudioDevices.defaultInputID) {
+                    watch = SoundWatch(startedAt: now)
                     startCapture()
-                    if let new = self.input, capture != nil {
-                        notice = "\(input.name) was disconnected. Using \(new.name)."
-                    }
+                    if capture != nil { notice = change }
+                    return
+                }
+                switch watch.check(at: now) {
+                case .fine:
+                    break
+                case .restart:
+                    watch.restarted(at: now)
+                    startCapture()
+                    return
+                case .giveUp:
+                    stop()
+                    notice = "No sound is arriving from \(input?.name ?? "the microphone"). Check it is not in use by another app, then press Listen."
+                    return
                 }
             }
         }
+    }
+
+    /// A channel number only means something on the device it was chosen for.
+    func chooseInput(_ id: String?) {
+        guard id != choices.inputID else { return }
+        var new = choices
+        new.inputID = id
+        new.channel = 0
+        choices = new
     }
 
     private func choicesChanged(from old: AudioChoices) {
@@ -186,6 +222,7 @@ final class AudioController {
         if choices.volume != old.volume { capture?.setVolume(choices.volume) }
         if capture != nil, choices.inputID != old.inputID || choices.channel != old.channel {
             notice = nil
+            watch = SoundWatch(startedAt: now)
             startCapture()
         }
     }
@@ -195,25 +232,39 @@ final class AudioController {
     /// Turns monitoring off, or on after a warning if it could howl.
     func toggleMonitoring() {
         if isMonitoring { return stopMonitoring() }
-        guard capture != nil, let output else { return }
-        if AudioDevices.needsHowlWarning(output) { isConfirmingMonitoring = true } else { startMonitoring() }
+        guard canMonitor else { return }
+        if needsHowlWarning { isConfirmingMonitoring = true } else { startMonitoring() }
     }
 
     func startMonitoring() {
-        guard capture != nil, output != nil else { return }
+        guard capture != nil, let output else { return }
+        isConfirmingMonitoring = false
         isMonitoring = true
+        stopWatchingJack()
+        stopWatchingJack = AudioDevices.watchJack(output.id) { [weak self] in
+            guard let self, isMonitoring else { return }
+            stopMonitoring()
+            notice = "The headphone connection changed, so monitoring is off."
+        }
         applyMonitoring()
     }
 
     private func stopMonitoring() {
+        isConfirmingMonitoring = false
         guard isMonitoring else { return }
+        stopWatchingJack()
+        stopWatchingJack = {}
         isMonitoring = false
         applyMonitoring()
     }
 
     private func applyMonitoring() {
-        capture?.monitor(on: isMonitoring ? output?.id : nil, volume: choices.volume)
+        capture?.monitor(on: isMonitoring ? output?.id : nil, volume: choices.volume) { [weak self] in
+            self?.stopMonitoring()
+            self?.notice = "Monitoring could not be started on this output."
+        }
     }
 
-    var canMonitor: Bool { listenerID != nil && output != nil }
+    var canMonitor: Bool { isActive && output != nil }
+    var needsHowlWarning: Bool { output.map(AudioDevices.needsHowlWarning) ?? false }
 }

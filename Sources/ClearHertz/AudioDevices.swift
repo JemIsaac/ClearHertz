@@ -49,7 +49,30 @@ enum AudioDevices {
         return (list.first { $0.id == defaultID } ?? list.first, saved != nil)
     }
 
+    /// What to tell the user when the input should change while listening. Nil when it should stay.
+    static func change(from current: AudioDevice, choice: String?, in list: [AudioDevice], defaultID: String?) -> String? {
+        let wanted = resolve(choice, in: list, defaultID: defaultID).device
+        guard wanted?.id != current.id else { return nil }
+        let gone = list.contains { $0.id == current.id } ? nil : "\(current.name) was disconnected."
+        switch (gone, wanted) {
+        case (let gone?, let wanted?): return "\(gone) Using \(wanted.name)."
+        case (let gone?, nil): return gone
+        case (nil, let wanted?): return "Now using \(wanted.name)."
+        case (nil, nil): return nil
+        }
+    }
+
     static func needsHowlWarning(_ output: AudioDevice) -> Bool { output.isHeadphones != true }
+
+    /// Calls back at once when headphones are plugged into or pulled out of a jack that shares a device with the speakers.
+    /// Call the result to stop watching.
+    static func watchJack(_ outputID: String, _ changed: @escaping @MainActor () -> Void) -> () -> Void {
+        guard let device = deviceIDs().first(where: { text($0, kAudioDevicePropertyDeviceUID) == outputID }) else { return {} }
+        var address = address(kAudioDevicePropertyDataSource, kAudioObjectPropertyScopeOutput)
+        let listener: AudioObjectPropertyListenerBlock = { _, _ in MainActor.assumeIsolated { changed() } }
+        AudioObjectAddPropertyListenerBlock(device, &address, .main, listener)
+        return { AudioObjectRemovePropertyListenerBlock(device, &address, .main, listener) }
+    }
 
     // MARK: Core Audio
 

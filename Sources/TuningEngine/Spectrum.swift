@@ -33,6 +33,11 @@ public struct Spectrum: Sendable {
         let nearby = levels[max(0, i - reach)...min(levels.count - 1, i + reach)].sorted()
         guard levels[i] >= nearby[nearby.count / 2] + 12 else { return nil }
 
+        // Beside a much louder tone, what looks like a peak is only that tone's edge.
+        let shadow = 6 * SpectrumAnalyzer.fftSize / SpectrumAnalyzer.blockSize
+        let loudest = levels[max(0, i - shadow)...min(levels.count - 1, i + shadow)].max()!
+        guard loudest <= levels[i] + 24 else { return nil }
+
         let (left, middle, right) = (Double(levels[i - 1]), Double(levels[i]), Double(levels[i + 1]))
         let bend = left - 2 * middle + right
         let shift = bend == 0 ? 0 : 0.5 * (left - right) / bend
