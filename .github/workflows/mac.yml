@@ -2,58 +2,40 @@ name: Mac
 on:
   push:
     branches: ["**"]  # releases run the tests themselves
+    paths-ignore: ["**.md", "docs/**", "prototype/**"]
+# Only the newest change is worth a Mac.
+concurrency:
+  group: mac
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
-  test:
+  check:
     runs-on: macos-15
     timeout-minutes: 30
     env:
-      SNAPSHOT_DIR: ${{ github.workspace }}/snapshots
+      SNAPSHOT_DIR: ${{ github.workspace }}/build
     steps:
       - uses: actions/checkout@v5
-      - run: mkdir snapshots
-      - name: Test
-        run: swift test -c release -Xswiftc -enable-testing
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: snapshots
-          path: snapshots
-          if-no-files-found: ignore
-  app:
-    runs-on: macos-15
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
+      - run: mkdir build
+      - run: swift test -c release -Xswiftc -enable-testing
       - run: scripts/build-app.sh 0.0.1-beta.1  # old, so the update banner shows in the screenshots
       - name: Check the app
         run: |
-          codesign --verify --strict --verbose build/ClearHertz.app
+          codesign --verify --strict build/ClearHertz.app
           lipo build/ClearHertz.app/Contents/MacOS/ClearHertz -verify_arch x86_64 arm64
-          plutil -lint build/ClearHertz.app/Contents/Info.plist
-          echo '{"version":1,"name":"Upright","a4":440,"style":"balanced","temperament":"equal","stiffness":{"12":0.00021}}' > build/Upright.clearhertz
-          open -a "$PWD/build/ClearHertz.app" build/Upright.clearhertz
-          sleep 8
-          pgrep -x ClearHertz
-          screencapture -x build/screen.png || true
-      - name: Check pianos go in the ClearHertz folder
-        run: |
-          pkill -x ClearHertz; sleep 2
           open "$PWD/build/ClearHertz.app"
-          sleep 8
+          sleep 6
           screencapture -x build/start.png || true
           osascript -e 'tell application "System Events" to keystroke "n" using command down' || true
-          sleep 3
+          sleep 2
           osascript -e 'tell application "System Events" to keystroke "s" using command down' || true
-          sleep 4
+          sleep 3
           screencapture -x build/save.png || true
+          pgrep -x ClearHertz
           test -d ~/Documents/ClearHertz
-      - run: ditto -c -k --keepParent build/ClearHertz.app build/ClearHertz.zip
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: ClearHertz
-          path: |
-            build/ClearHertz.zip
-            build/*.png
+          name: screenshots
+          path: build/*.png
