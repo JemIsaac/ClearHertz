@@ -17,6 +17,7 @@ Version 1 replaces the web prototype. It succeeds when someone can download it, 
 In version 1:
 
 - Everything the prototype does: automatic key detection, key lock, string stiffness measurement, stretch curve, three styles, four temperaments, strobe, needle, cents readout, A4 from 400 to 480 Hz, piano files, light and dark mode.
+- A choice of sound input and output, including external microphones, audio interfaces and headphones, with live monitoring.
 - Mac basics: menus, shortcuts, several windows, autosave, recent files, VoiceOver.
 - The fixes listed under "Changes from the prototype".
 - An app icon, an updated README with screenshots, and an updated guide.
@@ -55,7 +56,7 @@ There is no Xcode project: contributors open `Package.swift` in Xcode. The iPhon
 
 ### Flow
 
-Microphone → latest 32,768 samples → Spectrum → Tuner → screen, about 10 times a second. Analysis runs off the main thread, and a new block is skipped if the last one is still being processed. The strobe animates separately, at the display's refresh rate.
+Chosen input and channel → latest 32,768 samples → Spectrum → Tuner → screen, about 10 times a second. Analysis runs off the main thread, and a new block is skipped if the last one is still being processed. The strobe animates separately, at the display's refresh rate.
 
 ## Tuning behaviour
 
@@ -80,7 +81,7 @@ Microphone → latest 32,768 samples → Spectrum → Tuner → screen, about 10
 
 One window per piano, top to bottom:
 
-1. **Toolbar:** Listen, A4, style, temperament.
+1. **Toolbar:** Listen, Audio, A4, style, temperament.
 2. **Note:** large note name, cents, target frequency, and "Locked" when locked.
 3. **Strobe and needle:** right means sharp, left means flat.
 4. **Key controls:** previous, lock, next, measure.
@@ -94,8 +95,32 @@ One window per piano, top to bottom:
 | Lock / unlock key | ⌘L |
 | Previous / next key | ⌘[ / ⌘] |
 | Measure stiffness | ⇧⌘M |
+| Monitoring on / off | ⇧⌘L |
 
 The design uses standard Mac controls and an original icon. Help opens the guide on GitHub.
+
+## Sound devices and monitoring
+
+An **Audio** button in the toolbar opens a small panel, also reachable with ⌘, (Settings).
+
+**Input**
+
+- Lists every sound input macOS can see: built-in, USB, Bluetooth and audio interfaces. The default is the Mac's own current input.
+- For devices with several inputs, a channel choice (for example, input 2 of an interface). Channels are not mixed.
+- A live level meter, with a warning when the sound is too loud and distorting.
+
+**Monitoring** lets you hear the microphone live, for example through headphones to pick out beats between strings.
+
+- On/off switch, output device and volume. Shortcut: ⇧⌘L.
+- Plays the chosen input channel only. It never changes what the tuner measures.
+- Always off when the app opens. If the output is a loudspeaker, turning it on first warns that it can howl and recommends headphones. If the type of output cannot be told, it warns too.
+- If the monitoring output is unplugged, monitoring turns off. It never jumps to the speakers.
+- Wired headphones are recommended, because Bluetooth adds a noticeable delay.
+- Volume only turns down from the original level. Boosting and filtering, such as hearing one partial alone, are not in version 1.
+
+Device, channel and volume choices are remembered on this Mac, not in the piano file. If a remembered input is missing, the app uses the default input and says so.
+
+**How:** Apple's AVCaptureSession supplies the samples, and its audio preview output does the monitoring, with its own output device and volume. Core Audio lists the output devices. This code is in the Mac app, since the iPhone handles devices differently.
 
 ## Piano files
 
@@ -117,11 +142,12 @@ Mac document windows provide open, save, autosave and recent files. Files end in
 |---|---|
 | Microphone refused | Explains why it is needed, with a button to System Settings |
 | No microphone | Says so; everything except listening still works |
-| Microphone unplugged or changed | Restarts with the new one, or stops and says so |
+| Microphone unplugged or changed | Switches to the default input and says so, or stops if there is none |
 | Too quiet or no note | Shows "Listening…", never a made-up reading |
+| Monitoring output unplugged | Monitoring turns off and says so; tuning continues |
 | Second window starts listening | The first window stops |
 
-Sound is analysed on the Mac. It is never recorded, saved or sent anywhere, and the app makes no network connections. The app runs in Apple's sandbox with access only to the microphone and files the user picks.
+Sound is analysed on the Mac. It is never recorded, saved or sent anywhere, and the app makes no network connections. The app runs in Apple's sandbox with access only to sound input and files the user picks.
 
 ## Testing
 
@@ -143,7 +169,8 @@ Simulations do not prove the app works on a real piano. Before version 1 is call
 
 1. Tune against a trusted reference at A2, A4 and A6.
 2. Measure at least 8 strings on a real piano.
-3. Confirm the microphone prompt, unplugging, and saving on a real Mac.
+3. Confirm the microphone prompt and saving on a real Mac.
+4. Try an external microphone or interface, change its channel, monitor through headphones, and unplug each while in use.
 
 Until then, releases are marked as beta.
 
