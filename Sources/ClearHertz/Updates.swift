@@ -22,7 +22,7 @@ func newestVersion(in data: Data, newerThan current: String) throws -> String? {
     return try JSONDecoder().decode([Release].self, from: data)
         // A new release has no download until its build finishes.
         .filter { !$0.draft && $0.assets.contains { $0.name == "ClearHertz.zip" } }
-        .filter { $0.tag_name.wholeMatch(of: /v\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?/) != nil }
+        .filter { $0.tag_name.wholeMatch(of: #/v\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?/#) != nil }
         .map { String($0.tag_name.dropFirst()) }
         .filter { isNewer($0, than: current) && (current.contains("-") || !$0.contains("-")) }
         .max { isNewer($1, than: $0) }
