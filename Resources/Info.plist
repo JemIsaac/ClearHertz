@@ -5,6 +5,7 @@
 	<key>CFBundleName</key><string>ClearHertz</string>
 	<key>CFBundleDisplayName</key><string>ClearHertz</string>
 	<key>CFBundleExecutable</key><string>ClearHertz</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>CFBundleIdentifier</key><string>io.github.jemisaac.ClearHertz</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>

@@ -11,6 +11,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$("${build[@]}" --show-bin-path)/ClearHertz" "$app/Contents/MacOS/"
 cp Resources/Info.plist "$app/Contents/"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $version" "$app/Contents/Info.plist"
 # "-" signs without an Apple account, which Apple silicon Macs need to run it at all.
 codesign --force --sign - --entitlements Resources/ClearHertz.entitlements "$app"
