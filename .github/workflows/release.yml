@@ -1,7 +1,9 @@
 name: Release
+# To publish: write RELEASE_NOTES.md, change VERSION, and push to main.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: [VERSION]
 permissions:
   contents: write
 jobs:
@@ -11,12 +13,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: swift test -c release -Xswiftc -enable-testing
-      - run: scripts/build-app.sh "${GITHUB_REF_NAME#v}"
+      - run: scripts/build-app.sh "$(cat VERSION)"
       - run: ditto -c -k --keepParent build/ClearHertz.app build/ClearHertz.zip
-      # The release already exists when the tag was made on GitHub's "New release" page.
       - run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --prerelease --generate-notes --verify-tag
-          gh release upload "$GITHUB_REF_NAME" build/ClearHertz.zip --clobber
+          version=$(cat VERSION)
+          beta=(); [[ $version == *-* ]] && beta=(--prerelease)
+          gh release create "v$version" build/ClearHertz.zip --target "$GITHUB_SHA" \
+            --title "ClearHertz ${version/-beta./ beta }" --notes-file RELEASE_NOTES.md ${beta[@]+"${beta[@]}"}
         env:
           GH_TOKEN: ${{ github.token }}
