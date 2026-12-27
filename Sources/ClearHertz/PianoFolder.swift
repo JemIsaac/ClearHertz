@@ -12,18 +12,49 @@ enum PianoFolder {
 
     private static let seen = NSHashTable<NSSavePanel>.weakObjects()
 
-    /// SwiftUI offers no way to set where its document panels start, so this moves each one as it first appears.
+    private static func start(_ panel: NSSavePanel, _ why: String) {
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        panel.directoryURL = url
+        NSLog("PROBE %@ -> %@", why, panel.directoryURL?.path ?? "nil")
+    }
+
     static func use() {
-        NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
-            MainActor.assumeIsolated {
-                // Open panels are save panels too. Web version files can be anywhere, so that panel is left alone.
-                guard let panel = note.object as? NSSavePanel, panel.allowedContentTypes != [.json],
-                      !seen.contains(panel) else { return }
-                seen.add(panel)
-                // If macOS or the user refuses the folder, the panel simply starts where it always did.
-                try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-                if FileManager.default.fileExists(atPath: url.path) { panel.directoryURL = url }
+        let method = UserDefaults.standard.integer(forKey: "folderMethod")
+        NSLog("PROBE method %d controller %@", method, NSStringFromClass(type(of: NSDocumentController.shared)))
+        if method == 1 {
+            NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated {
+                    guard let panel = note.object as? NSSavePanel, !seen.contains(panel) else { return }
+                    seen.add(panel)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { start(panel, "delayed") }
+                }
             }
+        } else if method == 2 {
+            typealias Prepare = @convention(c) (NSDocument, Selector, NSSavePanel) -> Bool
+            let prepare = Selector(("prepareSavePanel:"))
+            if let m = class_getInstanceMethod(NSDocument.self, prepare) {
+                let old = unsafeBitCast(method_getImplementation(m), to: Prepare.self)
+                let new: @convention(block) (NSDocument, NSSavePanel) -> Bool = { document, panel in
+                    MainActor.assumeIsolated { start(panel, "prepareSavePanel") }
+                    return old(document, prepare, panel)
+                }
+                method_setImplementation(m, imp_implementationWithBlock(new))
+            }
+            typealias Done = @convention(block) (Int) -> Void
+            typealias Begin = @convention(c) (NSDocumentController, Selector, NSOpenPanel, NSArray?, @escaping Done) -> Void
+            let begin = Selector(("beginOpenPanel:forTypes:completionHandler:"))
+            if let m = class_getInstanceMethod(NSDocumentController.self, begin) {
+                let old = unsafeBitCast(method_getImplementation(m), to: Begin.self)
+                let new: @convention(block) (NSDocumentController, NSOpenPanel, NSArray?, @escaping Done) -> Void = { controller, panel, types, done in
+                    MainActor.assumeIsolated { start(panel, "beginOpenPanel") }
+                    old(controller, begin, panel, types, done)
+                }
+                method_setImplementation(m, imp_implementationWithBlock(new))
+            }
+        } else if method == 3 {
+            try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+            UserDefaults.standard.set("~/Documents/ClearHertz", forKey: "NSNavLastRootDirectory")
+            if let bookmark = try? url.bookmarkData() { UserDefaults.standard.set(bookmark, forKey: "NSOSPLastRootDirectory") }
         }
     }
 }

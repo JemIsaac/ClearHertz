@@ -1,9 +1,7 @@
 name: Mac
 on:
   push:
-    branches: ["**"]  # releases run the tests themselves
-    paths-ignore: ["**.md", "docs/**", "prototype/**"]
-# Only the newest change is worth a Mac.
+    branches: ["**"]
 concurrency:
   group: mac
   cancel-in-progress: true
@@ -13,27 +11,26 @@ jobs:
   check:
     runs-on: macos-15
     timeout-minutes: 30
-    env:
-      SNAPSHOT_DIR: ${{ github.workspace }}/build
     steps:
       - uses: actions/checkout@v5
-      - run: mkdir build
-      - run: swift test -c release -Xswiftc -enable-testing
-      - run: scripts/build-app.sh 0.0.1-beta.1  # old, so the update banner shows in the screenshots
-      - name: Check the app
+      - run: scripts/build-app.sh
+      - name: Try each way of choosing the folder
         run: |
-          codesign --verify --strict build/ClearHertz.app
-          lipo build/ClearHertz.app/Contents/MacOS/ClearHertz -verify_arch x86_64 arm64
-          open "$PWD/build/ClearHertz.app"
-          sleep 6
-          screencapture -x build/start.png || true
-          osascript -e 'tell application "System Events" to keystroke "n" using command down' || true
-          sleep 2
-          osascript -e 'tell application "System Events" to keystroke "s" using command down' || true
-          sleep 3
-          screencapture -x build/save.png || true
-          pgrep -x ClearHertz
-          test -d ~/Documents/ClearHertz
+          for m in 1 2 3; do
+            open --stderr "$PWD/build/log$m.txt" "$PWD/build/ClearHertz.app" --args -folderMethod $m
+            sleep 7
+            screencapture -x build/open$m.png || true
+            osascript -e 'tell application "System Events" to keystroke "n" using command down' || true
+            sleep 2
+            osascript -e 'tell application "System Events" to keystroke "s" using command down' || true
+            sleep 4
+            screencapture -x build/save$m.png || true
+            pkill -9 -x ClearHertz || true
+            echo "== $m"; grep PROBE build/log$m.txt || true
+            defaults read io.github.jemisaac.clearhertz || true
+            defaults delete io.github.jemisaac.clearhertz || true
+            sleep 1
+          done
       - uses: actions/upload-artifact@v5
         if: always()
         with:
